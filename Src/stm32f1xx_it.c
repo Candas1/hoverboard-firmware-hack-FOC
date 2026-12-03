@@ -77,10 +77,10 @@ void NMI_Handler(void) {
 */
 void HardFault_Handler(void) {
   /* USER CODE BEGIN HardFault_IRQn 0 */
-  disableMotors(1);
+  stopPwmOutputs();     // Stop both motors first: the PWM must never keep running without control
   /* USER CODE END HardFault_IRQn 0 */
   while(1) {
-    for(unsigned x = 0; x < MCU_FREQ/10; x++) asm("");
+    for(unsigned x = 0; x < SystemCoreClock/10; x++) asm("");
     HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
   }
   /* USER CODE BEGIN HardFault_IRQn 1 */
@@ -93,10 +93,10 @@ void HardFault_Handler(void) {
 */
 void MemManage_Handler(void) {
   /* USER CODE BEGIN MemoryManagement_IRQn 0 */
-  disableMotors(1);
+  stopPwmOutputs();     // Stop both motors first: the PWM must never keep running without control
   /* USER CODE END MemoryManagement_IRQn 0 */
   while(1) {
-    for(unsigned x = 0; x < MCU_FREQ/10; x++) asm("");
+    for(unsigned x = 0; x < SystemCoreClock/10; x++) asm("");
     HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
   }
   /* USER CODE BEGIN MemoryManagement_IRQn 1 */
@@ -109,10 +109,10 @@ void MemManage_Handler(void) {
 */
 void BusFault_Handler(void) {
   /* USER CODE BEGIN BusFault_IRQn 0 */
-  disableMotors(1);
+  stopPwmOutputs();     // Stop both motors first: the PWM must never keep running without control
   /* USER CODE END BusFault_IRQn 0 */
   while(1) {
-    for(unsigned x = 0; x < MCU_FREQ/10; x++) asm("");
+    for(unsigned x = 0; x < SystemCoreClock/10; x++) asm("");
     HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
   }
   /* USER CODE BEGIN BusFault_IRQn 1 */
@@ -125,10 +125,10 @@ void BusFault_Handler(void) {
 */
 void UsageFault_Handler(void) {
   /* USER CODE BEGIN UsageFault_IRQn 0 */
-  disableMotors(1);
+  stopPwmOutputs();     // Stop both motors first: the PWM must never keep running without control
   /* USER CODE END UsageFault_IRQn 0 */
   while(1) {
-    for(unsigned x = 0; x < MCU_FREQ/10; x++) asm("");
+    for(unsigned x = 0; x < SystemCoreClock/10; x++) asm("");
     HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
   }
   /* USER CODE BEGIN UsageFault_IRQn 1 */

@@ -113,6 +113,17 @@ void saveConfig(void);
 void poweroff(void);
 int8_t onoffpressed(void);
 void poweroffPressCheck(void);
+int8_t selfTestStart(void);
+void selfTestLoad(void);
+void selfTestSave(void);
+void offsetsSave(void);
+
+// Watchdog Functions
+void watchdogInit(void);
+void watchdogSetTimeout(uint8_t prescaler, uint16_t reload);
+void watchdogFeed(void);
+void watchdogFlashStart(void);
+void watchdogFlashEnd(void);
 
 // Filtering Functions
 void filtLowPass32(int32_t u, uint16_t coef, int32_t *y);

@@ -115,16 +115,25 @@ uint8_t  ctrlModReq    = CTRL_MOD_REQ;  // Final control mode request
 LCD_PCF8574_HandleTypeDef lcd;
 #endif
 
+// Self-test results in the emulated EEPROM, at the same place in all variants (indexes 19 to 34 of VirtAddVarTab).
+// Per motor (num 0 = left, 1 = right):
+// - + 0..3: key, hall table entries 0-3 and 4-7 (4 bits each), phase currents swapped
+// - + 4..7: offsets key (+ 1 if they were measured with the phase currents swapped), offsets DC, AB, BC
+#define EE_SELFTEST_ADDR(num)   (2000 + 10 * (num))
+#define EE_SELFTEST_ADDRESSES   2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017
+#define SELFTEST_WRITE_KEY      0x5E1F    // Change this key to ignore the saved self-test results
+#define OFFSETS_WRITE_KEY       0x0F50    // Change this key to ignore the saved offsets
+
 #ifdef VARIANT_TRANSPOTTER
 float    setDistance;
-uint16_t VirtAddVarTab[NB_OF_VAR] = {1337};       // Virtual address defined by the user: 0xFFFF value is prohibited
+uint16_t VirtAddVarTab[NB_OF_VAR] = {1337, [19] = EE_SELFTEST_ADDRESSES};  // Virtual address defined by the user: 0xFFFF value is prohibited
 static   uint16_t saveValue       = 0;
 static   uint8_t  saveValue_valid = 0;
 #elif !defined(VARIANT_HOVERBOARD) && !defined(VARIANT_TRANSPOTTER)
 uint16_t VirtAddVarTab[NB_OF_VAR] = {1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009,
-                                     1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018};
+                                     1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, EE_SELFTEST_ADDRESSES};
 #else
-uint16_t VirtAddVarTab[NB_OF_VAR] = {1000};       // Dummy virtual address to avoid warnings
+uint16_t VirtAddVarTab[NB_OF_VAR] = {1000, [19] = EE_SELFTEST_ADDRESSES};  // 1000: dummy virtual address
 #endif
 
 
@@ -243,10 +252,10 @@ void BLDC_Init(void) {
   rtP_Left.z_selPhaCurMeasABC   = 0;            // Left motor measured current phases {Green, Blue} = {iA, iB} -> do NOT change
   rtP_Left.z_ctrlTypSel         = CTRL_TYP_SEL;
   rtP_Left.b_diagEna            = DIAG_ENA;
-  rtP_Left.i_max                = (uint8_t)(I_MOT_MAX * A2BIT_CONV) << 4;        // fixdt(1,16,4)
+  rtP_Left.i_max                = (I_MOT_MAX * A2BIT_CONV) << 4;        // fixdt(1,16,4)
   rtP_Left.n_max                = N_MOT_MAX << 4;                       // fixdt(1,16,4)
   rtP_Left.b_fieldWeakEna       = FIELD_WEAK_ENA; 
-  rtP_Left.id_fieldWeakMax      = (uint8_t)(FIELD_WEAK_MAX * A2BIT_CONV) << 4;   // fixdt(1,16,4)
+  rtP_Left.id_fieldWeakMax      = (FIELD_WEAK_MAX * A2BIT_CONV) << 4;   // fixdt(1,16,4)
   rtP_Left.a_phaAdvMax          = PHASE_ADV_MAX << 4;                   // fixdt(1,16,4)
   rtP_Left.r_fieldWeakHi        = FIELD_WEAK_HI << 4;                   // fixdt(1,16,4)
   rtP_Left.r_fieldWeakLo        = FIELD_WEAK_LO << 4;                   // fixdt(1,16,4)
@@ -647,7 +656,7 @@ void updateCurSpdLim(void) {
       
   if (input1[inIdx].typ != 0){
     // Update current limit
-    rtP_Left.i_max = rtP_Right.i_max  = ((int16_t)(I_MOT_MAX * A2BIT_CONV * cur_factor) >> 12);    // fixdt(0,16,16) to fixdt(1,16,4)
+    rtP_Left.i_max = rtP_Right.i_max  = (int16_t)((I_MOT_MAX * A2BIT_CONV * cur_factor) >> 12);    // fixdt(0,16,16) to fixdt(1,16,4)
     cur_spd_valid   = 1;  // Mark update to be saved in Flash at shutdown
   }
 
@@ -1103,16 +1112,12 @@ void usart2_rx_check(void)
   #endif
 
   #if defined(DEBUG_SERIAL_USART2)
-  uint8_t ptr_debug[SERIAL_BUFFER_SIZE];
   if (pos != old_pos) {                                                 // Check change in received data
     if (pos > old_pos) {                                                // "Linear" buffer mode: check if current position is over previous one
       usart_process_debug(&rx_buffer_L[old_pos], pos - old_pos);        // Process data
     } else {                                                            // "Overflow" buffer mode
-      memcpy(&ptr_debug[0], &rx_buffer_L[old_pos], rx_buffer_L_len - old_pos);    // First copy data from the end of buffer
-      if (pos > 0) {                                                    // Check and continue with beginning of buffer
-        memcpy(&ptr_debug[rx_buffer_L_len - old_pos], &rx_buffer_L[0], pos);                              // Copy remaining data
-      }
-      usart_process_debug(ptr_debug, rx_buffer_L_len - old_pos + pos);        // Process data
+      usart_process_debug(&rx_buffer_L[old_pos], rx_buffer_L_len - old_pos);        // Process data
+      usart_process_debug(&rx_buffer_L[0], pos);        // Process data
     }
   }
   #endif // DEBUG_SERIAL_USART2
@@ -1175,17 +1180,12 @@ void usart3_rx_check(void)
   #endif
 
   #if defined(DEBUG_SERIAL_USART3)
-  uint8_t ptr_debug[SERIAL_BUFFER_SIZE];
-
   if (pos != old_pos) {                                                 // Check change in received data
     if (pos > old_pos) {                                                // "Linear" buffer mode: check if current position is over previous one
       usart_process_debug(&rx_buffer_R[old_pos], pos - old_pos);        // Process data
     } else {                                                            // "Overflow" buffer mode
-      memcpy(&ptr_debug[0], &rx_buffer_R[old_pos], rx_buffer_R_len - old_pos);    // First copy data from the end of buffer
-      if (pos > 0) {                                                    // Check and continue with beginning of buffer
-        memcpy(&ptr_debug[rx_buffer_R_len - old_pos], &rx_buffer_R[0], pos);                              // Copy remaining data
-      }
-      usart_process_debug(ptr_debug, rx_buffer_R_len - old_pos + pos);        // Process data
+      usart_process_debug(&rx_buffer_R[old_pos], rx_buffer_R_len - old_pos);        // Process data
+      usart_process_debug(&rx_buffer_R[old_pos], pos);                           // Process data
     }
   }
   #endif // DEBUG_SERIAL_USART3
@@ -1241,7 +1241,36 @@ void usart3_rx_check(void)
 void usart_process_debug(uint8_t *userCommand, uint32_t len)
 {
   #ifdef DEBUG_SERIAL_PROTOCOL
-    handle_input(userCommand, len);
+    static uint8_t debug_buffer[SERIAL_BUFFER_SIZE];
+    static size_t pos = 0;
+    static enum {
+      WAIT_START,
+      IN_FRAME
+    } state = WAIT_START;
+
+    for (size_t i = 0; i < len; i++) {
+      if (state == WAIT_START) {
+        pos = 0;
+      }
+      if (userCommand[i] == '$') {
+        state = IN_FRAME;
+      }
+      if (state != IN_FRAME) {
+        continue;
+      }
+
+      debug_buffer[pos++] = userCommand[i];
+      if (userCommand[i] == '\n' || userCommand[i] == '\r') {
+        state = WAIT_START;
+        handle_input(debug_buffer, pos);
+        continue;
+      }
+      
+      if (pos >= SERIAL_BUFFER_SIZE) {
+        state = WAIT_START;
+        pos = 0;
+      }
+    }
   #endif
 }
 
@@ -1513,9 +1542,11 @@ void sideboardSensors(uint8_t sensors) {
 void saveConfig() {
   #ifdef VARIANT_TRANSPOTTER
     if (saveValue_valid) {
+      watchdogFlashStart();
       HAL_FLASH_Unlock();
       EE_WriteVariable(VirtAddVarTab[0], saveValue);
       HAL_FLASH_Lock();
+      watchdogFlashEnd();
     }
   #endif
   #if !defined(VARIANT_HOVERBOARD) && !defined(VARIANT_TRANSPOTTER)
@@ -1523,7 +1554,7 @@ void saveConfig() {
       #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
         printf("Saving configuration to EEprom\r\n");
       #endif
-
+      watchdogFlashStart();
       HAL_FLASH_Unlock();
       EE_WriteVariable(VirtAddVarTab[0] , (uint16_t)FLASH_WRITE_KEY);
       EE_WriteVariable(VirtAddVarTab[1] , (uint16_t)rtP_Left.i_max);
@@ -1539,9 +1570,77 @@ void saveConfig() {
         EE_WriteVariable(VirtAddVarTab[10+8*i] , (uint16_t)input2[i].max);
       }
       HAL_FLASH_Lock();
+      watchdogFlashEnd();
     }
-  #endif 
+  #endif
 }
+
+
+/* =========================== Watchdog =========================== */
+
+extern volatile uint32_t focCount;    // Incremented by the FOC interrupt
+static uint32_t focCountLastFeed = 0;
+static uint8_t  watchdogStarted  = 0;
+
+// Start the independent watchdog. Once started it cannot be stopped, only reset by the MCU reset.
+void watchdogInit(void) {
+#ifdef WATCHDOG_ENABLE
+  DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;  // Pause the watchdog while a debugger halts the MCU
+  IWDG->KR  = 0xCCCC;                     // Start the watchdog (this also starts its LSI clock)
+  watchdogStarted = 1;
+  watchdogSetTimeout(0, WATCHDOG_RELOAD); // LSI / 4
+#endif
+}
+
+// Change the watchdog timeout: prescaler value for IWDG->PR (0 = LSI/4 ... 6 = LSI/256), reload 0..4095.
+void watchdogSetTimeout(uint8_t prescaler, uint16_t reload) {
+#ifdef WATCHDOG_ENABLE
+  if (!watchdogStarted) return;           // Before watchdogInit() the LSI is off: SR would never clear
+  IWDG->KR  = 0x5555;                     // Unlock PR and RLR
+  IWDG->PR  = prescaler;
+  IWDG->RLR = reload;
+  while (IWDG->SR != 0) {}                // Wait until the new values are taken into account
+  IWDG->KR  = 0xAAAA;                     // Reload the counter
+#endif
+}
+
+// Feed the watchdog, but only if the FOC interrupt ran since the last call, or if the PWM outputs are off.
+// A FOC interrupt that stops while the PWM is on leaves the motors on the last duty cycle: let the watchdog reset.
+void watchdogFeed(void) {
+#ifdef WATCHDOG_ENABLE
+  uint8_t pwmOn = (LEFT_TIM->BDTR & TIM_BDTR_MOE) || (RIGHT_TIM->BDTR & TIM_BDTR_MOE);
+  if (focCount != focCountLastFeed || !pwmOn) {
+    focCountLastFeed = focCount;
+    IWDG->KR = 0xAAAA;
+  }
+#endif
+}
+
+// Flash erase stalls the CPU, no code runs and the watchdog cannot be fed. Use a long timeout around flash writes.
+void watchdogFlashStart(void) {
+  watchdogSetTimeout(6, 4095);            // LSI/256, about 26 s at 40 kHz
+}
+
+void watchdogFlashEnd(void) {
+#ifdef WATCHDOG_ENABLE
+  watchdogSetTimeout(0, WATCHDOG_RELOAD); // Back to the normal timeout
+#endif
+}
+
+#ifdef WATCHDOG_ENABLE
+// Same as HAL_Delay() in the HAL, but keeps feeding the watchdog while waiting: the firmware uses
+// blocking delays (beeps, input calibration, power button) much longer than the watchdog timeout.
+void HAL_Delay(__IO uint32_t Delay) {
+  uint32_t tickstart = HAL_GetTick();
+  uint32_t wait = Delay;
+  if (wait < HAL_MAX_DELAY) {
+    wait++;                               // Add a period to guarantee the minimum wait
+  }
+  while ((HAL_GetTick() - tickstart) < wait) {
+    watchdogFeed();
+  }
+}
+#endif
 
 
 void poweroff(void) {
@@ -1557,7 +1656,7 @@ void poweroff(void) {
   }
   saveConfig();
   HAL_GPIO_WritePin(OFF_PORT, OFF_PIN, GPIO_PIN_RESET);
-  while(1) {}
+  while(1) { watchdogFeed(); }   // Wait for the power to go off. Keep feeding: a watchdog reset would switch the board on again
 }
 
 int8_t onoffpressed(void){
@@ -1566,6 +1665,154 @@ int8_t onoffpressed(void){
    #else
      return adc_buffer.onoff > 200;
    #endif
+}
+
+// Self tests 1-4 (phase currents, hall autodetect) on request: the wheels turn, they must be lifted.
+// Refused (returns 0) while a motor turns or while the self tests run.
+// A disabled motor (MOTOR_LEFT_ENA / MOTOR_RIGHT_ENA 0) never runs its self tests: it is always idle
+static uint8_t selfTestIdle(motor_t *motor) {
+  return !motor->enable || motor->state == 7;
+}
+
+int8_t selfTestStart(void) {
+  if (!selfTestIdle(&motorL) || !selfTestIdle(&motorR) || speedAvgAbs > 10 ||
+      ABS(input1[inIdx].cmd) >= 50 || ABS(input2[inIdx].cmd) >= 50) {
+    #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
+      printf("Self test refused: motors must be stopped, inputs released\r\n");
+    #endif
+    return 0;
+  }
+  beepLong(5); beepLong(5); beepLong(5);   // Warning: the wheels are about to turn
+  enableMotors(1);                         // PWM outputs on (silent), the tests drive the duty cycles
+  motorL.selfTestRequest = motorL.enable;
+  motorR.selfTestRequest = motorR.enable;
+  return 1;
+}
+
+// Saved hall table (4 bits per entry) and phase current order of one motor
+static void loadHallTable(motor_t *motor, uint16_t lo, uint16_t hi, uint16_t swapped) {
+  uint8_t table[8];
+  for (int i = 0; i < 4; i++) {
+    table[i]     = (lo >> (4 * i)) & 0xF;
+    table[i + 4] = (hi >> (4 * i)) & 0xF;
+  }
+  for (int i = 0; i < 8; i++) {
+    if (table[i] > 5) return;                         // Hall positions are 0 to 5: not a valid table
+  }
+  for (int i = 0; i < 8; i++) {
+    motor->rtP->vec_hallToPos_Value[i] = table[i];
+  }
+  if (swapped) {
+    uint32_t tmp_ch   = motor->i_phaAB_ch;
+    motor->i_phaAB_ch = motor->i_phaBC_ch;
+    motor->i_phaBC_ch = tmp_ch;
+    motor->phaseSwapped = 1;
+  }
+}
+
+// Saved self-test results and offsets, applied before the FOC interrupt starts (the phase current offsets are measured
+// with the saved phase order, then compared with the saved offsets)
+void selfTestLoad(void) {
+  HAL_FLASH_Unlock();
+  EE_Init();
+  for (int num = 0; num < 2; num++) {
+    motor_t *motor = (num == 0) ? &motorL : &motorR;
+    uint16_t key = 0, lo = 0, hi = 0, swapped = 0;
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 0, &key);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 1, &lo);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 2, &hi);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 3, &swapped);
+    if (key == SELFTEST_WRITE_KEY) loadHallTable(motor, lo, hi, swapped);   // Else default hall table, phases not swapped
+
+    uint16_t offsetKey = 0, offset[3] = {0, 0, 0};
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 4, &offsetKey);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 5, &offset[0]);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 6, &offset[1]);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 7, &offset[2]);
+    if ((offsetKey & ~1) == OFFSETS_WRITE_KEY) {
+      motor->savedOffset[0] = offset[0];
+      motor->savedOffset[1] = offset[1];
+      motor->savedOffset[2] = offset[2];
+      if ((offsetKey & 1) != motor->phaseSwapped) {   // Saved with the other phase order: swap them
+        motor->savedOffset[1] = offset[2];
+        motor->savedOffset[2] = offset[1];
+      }
+      motor->savedOffsetValid = 1;
+    }
+  }
+  HAL_FLASH_Lock();
+}
+
+// Saves the offsets measured at start-up when checkOffsets() asks for it (first time, or slow drift).
+// Called once before the main loop: the offsets (test 0) are measured by then.
+void offsetsSave(void) {
+  if (!motorL.offsetSaveRequest && !motorR.offsetSaveRequest) return;
+
+  uint8_t wasEnabled = enable;
+  if (wasEnabled) disableMotors(1);   // A flash write stalls the CPU (and the FOC interrupt): PWM off first
+  watchdogFlashStart();
+  HAL_FLASH_Unlock();
+  for (int num = 0; num < 2; num++) {
+    motor_t *motor = (num == 0) ? &motorL : &motorR;
+    if (!motor->offsetSaveRequest) continue;
+    motor->offsetSaveRequest = 0;
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 4, 0);                     // Key invalid while the offsets change
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 5, (uint16_t)motor->calib[0].i_DCLink);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 6, (uint16_t)motor->calib[0].i_phaAB);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 7, (uint16_t)motor->calib[0].i_phaBC);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 4, OFFSETS_WRITE_KEY | motor->phaseSwapped);  // Key last
+  }
+  HAL_FLASH_Lock();
+  watchdogFlashEnd();
+  if (wasEnabled) enableMotors(1);
+}
+
+// Saves the self-test results once both motors are done. Only a motor whose 3 halls all changed state is saved.
+void selfTestSave(void) {
+  if (!(motorL.selfTestDone || motorR.selfTestDone) || !selfTestIdle(&motorL) || !selfTestIdle(&motorR)) return;
+
+  disableMotors(1);       // A flash write stalls the CPU (and the FOC interrupt): PWM off first
+  watchdogFlashStart();
+  HAL_FLASH_Unlock();
+  for (int num = 0; num < 2; num++) {
+    motor_t *motor = (num == 0) ? &motorL : &motorR;
+    if (!motor->selfTestDone) continue;
+    motor->selfTestDone = 0;
+    if (!(motor->hallA_ok && motor->hallB_ok && motor->hallC_ok && motor->hallTableOk)) continue;
+
+    uint16_t lo = 0, hi = 0;
+    for (int i = 0; i < 4; i++) {
+      lo |= (motor->rtP->vec_hallToPos_Value[i]     & 0xF) << (4 * i);
+      hi |= (motor->rtP->vec_hallToPos_Value[i + 4] & 0xF) << (4 * i);
+    }
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 1, lo);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 2, hi);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 3, motor->phaseSwapped);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 0, SELFTEST_WRITE_KEY);   // Key last: a reset during the writes leaves no half-saved result
+  }
+  HAL_FLASH_Lock();
+  watchdogFlashEnd();
+  if (enable) enableMotors(1);   // PWM back on (silent). If the motors are disabled, the main loop enables them as usual
+  beepShort(5);
+}
+
+// Short presses after a long press, until the button stays released for 1 s.
+// A press counts only if it lasts at least 30 ms (a bounce at the release is not a press)
+static uint8_t countPresses(void) {
+  uint8_t  presses = 0;
+  uint16_t idle    = 0;
+  while (idle < 100) {
+    HAL_Delay(10);
+    if (onoffpressed()) {
+      uint16_t held = 0;
+      while (onoffpressed()) { HAL_Delay(10); held++; }
+      if (held >= 3) presses++;
+      idle = 0;
+    } else {
+      idle++;
+    }
+  }
+  return presses;
 }
 
 void poweroffPressCheck(void) {
@@ -1580,13 +1827,14 @@ void poweroffPressCheck(void) {
       if (cnt_press > 8) disableMotors(0);
 
       if (cnt_press >= 5 * 100) {                         // Check if press is more than 5 sec
-        HAL_Delay(1000);
-        if (onoffpressed()) {  // Double press: Adjust Max Current, Max Speed
-          while(onoffpressed()) { HAL_Delay(10); }
+        uint8_t presses = countPresses();
+        if (presses == 3) {                               // Long press + 3 presses: self tests (wheels lifted)
+          selfTestStart();
+        } else if (presses == 1) {                        // Double press: Adjust Max Current, Max Speed
           beepLong(8);
           updateCurSpdLim();
           beepShort(5);
-        } else {                                          // Long press: Calibrate ADC Limits
+        } else if (presses == 0) {                        // Long press: Calibrate ADC Limits
           #ifdef AUTO_CALIBRATION_ENA
           beepLong(16); 
           adcCalibLim();
@@ -1603,7 +1851,15 @@ void poweroffPressCheck(void) {
   #elif defined(VARIANT_TRANSPOTTER)
     if(onoffpressed()) {
       enable = 0;
-      while(onoffpressed()) { HAL_Delay(10); }
+      uint16_t cnt_press = 0;
+      while(onoffpressed()) {
+        HAL_Delay(10);
+        if (cnt_press++ == 5 * 100) { beepShort(5); }
+      }
+      if (cnt_press >= 5 * 100) {                         // Long press + 3 presses: self tests (wheels lifted)
+        if (countPresses() == 3) selfTestStart();
+        return;
+      }
       beepShort(5);
       HAL_Delay(300);
       if (onoffpressed()) {
@@ -1624,7 +1880,15 @@ void poweroffPressCheck(void) {
   #else
     if (onoffpressed()) {
       enable = 0;                                             // disable motors
-      while (onoffpressed()) {}    // wait until button is released
+      uint16_t cnt_press = 0;
+      while (onoffpressed()) {                                // wait until button is released
+        HAL_Delay(10);
+        if (cnt_press++ == 5 * 100) { beepShort(5); }
+      }
+      if (cnt_press >= 5 * 100 && countPresses() == 3) {      // Long press + 3 presses: self tests (wheels lifted)
+        selfTestStart();
+        return;
+      }
       poweroff();                                             // release power-latch
     }
   #endif

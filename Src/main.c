@@ -122,6 +122,11 @@ int16_t dc_curr;                 // global variable for Total DC Link current
 int16_t cmdL;                    // global variable for Left Command 
 int16_t cmdR;                    // global variable for Right Command 
 
+#ifdef ENABLE_ODOMETRY
+extern int16_t odom_l;
+extern int16_t odom_r;
+#endif
+
 //------------------------------------------------------------------------
 // Local variables
 //------------------------------------------------------------------------
@@ -132,6 +137,10 @@ typedef struct{
   int16_t   cmd2;
   int16_t   speedR_meas;
   int16_t   speedL_meas;
+#ifdef ENABLE_ODOMETRY
+  int16_t   wheelR_cnt;
+  int16_t   wheelL_cnt;
+#endif
   int16_t   batVoltage;
   int16_t   boardTemp;
   uint16_t  cmdLed;
@@ -201,9 +210,19 @@ int main(void) {
   HAL_NVIC_SetPriority(SysTick_IRQn, 0, 0);
 
   SystemClock_Config();
+
+  HAL_Delay(STARTUP_DELAY_MS); // Wait to prevent spurious power-on when MCU is briefly back-powered (e.g. via UART). If the supply disappears, the MCU will simply lose power and not latch on.
+
   __HAL_RCC_DMA1_CLK_DISABLE();
-  
+
+  // CPU cycle counter (DWT), used to measure the FOC interrupt duration
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+  pwmTimingInit();    // PWM period, dead time and current sampling point from the clock
   BLDC_Init();        // BLDC Controller Init. 
+  selfTestLoad();     // Saved hall table and phase order, before the FOC interrupt measures the current offsets
   MX_ADC1_Init();
   MX_ADC2_Init();
   MX_ADC3_Init();
@@ -219,7 +238,8 @@ int main(void) {
   HAL_GPIO_WritePin(OFF_PORT, OFF_PIN, GPIO_PIN_SET);   // Activate Latch
 
   Input_Lim_Init();   // Input Limitations Init
-  Input_Init();       // Input Init
+  Input_Init();       // Input Init (may erase flash pages, so before the watchdog starts)
+  watchdogInit();     // From here, the MCU resets if the main loop stops, or the FOC interrupt stops with the PWM on
 
   HAL_ADC_Start(&hadc1);
   HAL_ADC_Start(&hadc2);
@@ -260,13 +280,22 @@ int main(void) {
   while(onoffpressed()) { HAL_Delay(10); }
 
   #ifdef MULTI_MODE_DRIVE
-    // Wait until triggers are released
-    while((adc_buffer.l_rx2 + adc_buffer.l_tx2) >= (input1[0].min + input2[0].min)) { HAL_Delay(10); }
+    // Wait until triggers are released. Exit if timeout elapses (to unblock if the inputs are not calibrated)
+    int iTimeout = 0;
+    while((adc_buffer.l_rx2 + adc_buffer.l_tx2) >= (input1[0].min + input2[0].min) && iTimeout++ < 300) {
+      HAL_Delay(10);
+    }
   #endif
 
   HAL_Delay(2000);
+  offsetsSave();                        // Offsets measured at start-up (test 0 is over by now), saved if needed
+  #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
+    if (motorL.savedOffsetUsed || motorR.savedOffsetUsed) printf("Offsets: saved values used (wheel turning at start-up?)\r\n");
+  #endif
 
   while(1) {
+    watchdogFeed();
+
     if (buzzerTimer - buzzerTimer_prev > 16*DELAY_IN_MAIN_LOOP) {   // 1 ms = 16 ticks buzzerTimer
 
     readCommand();                        // Read Command: input1[inIdx].cmd, input2[inIdx].cmd
@@ -502,6 +531,12 @@ int main(void) {
     right_dc_curr = -(rtU_Right.i_DCLink * 100) / A2BIT_CONV;  // Right DC Link Current * 100
     dc_curr       = left_dc_curr + right_dc_curr;            // Total DC Link Current * 100
 
+    // ####### SELF-TEST RESULTS #######
+    // One motor per loop: printing one table takes about 45 ms at 115200 baud (watchdog 75 ms, also fed inside)
+    if (motorL.printResults) { printCalibration(&motorL); motorL.printResults = 0; watchdogFeed(); }
+    else if (motorR.printResults) { printCalibration(&motorR); motorR.printResults = 0; watchdogFeed(); }
+    selfTestSave();                       // Once requested self tests are over
+
     // ####### DEBUG SERIAL OUT #######
     #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
       if (main_loop_counter % 25 == 0) {    // Send data periodically every 125 ms      
@@ -531,13 +566,20 @@ int main(void) {
         Feedback.cmd2           = (int16_t)input2[inIdx].cmd;
         Feedback.speedR_meas	  = (int16_t)rtY_Right.n_mot;
         Feedback.speedL_meas	  = (int16_t)rtY_Left.n_mot;
+#ifdef ENABLE_ODOMETRY
+        Feedback.wheelR_cnt     = (int16_t)odom_r;
+        Feedback.wheelL_cnt     = (int16_t)odom_l;
+#endif
         Feedback.batVoltage	    = (int16_t)batVoltageCalib;
         Feedback.boardTemp	    = (int16_t)board_temp_deg_c;
 
         #if defined(FEEDBACK_SERIAL_USART2)
           if(__HAL_DMA_GET_COUNTER(huart2.hdmatx) == 0) {
             Feedback.cmdLed     = (uint16_t)sideboard_leds_L;
-            Feedback.checksum   = (uint16_t)(Feedback.start ^ Feedback.cmd1 ^ Feedback.cmd2 ^ Feedback.speedR_meas ^ Feedback.speedL_meas 
+            Feedback.checksum   = (uint16_t)(Feedback.start ^ Feedback.cmd1 ^ Feedback.cmd2 ^ Feedback.speedR_meas ^ Feedback.speedL_meas
+#ifdef ENABLE_ODOMETRY
+                                           ^ Feedback.wheelR_cnt ^ Feedback.wheelL_cnt
+#endif
                                            ^ Feedback.batVoltage ^ Feedback.boardTemp ^ Feedback.cmdLed);
 
             HAL_UART_Transmit_DMA(&huart2, (uint8_t *)&Feedback, sizeof(Feedback));
@@ -546,7 +588,10 @@ int main(void) {
         #if defined(FEEDBACK_SERIAL_USART3)
           if(__HAL_DMA_GET_COUNTER(huart3.hdmatx) == 0) {
             Feedback.cmdLed     = (uint16_t)sideboard_leds_R;
-            Feedback.checksum   = (uint16_t)(Feedback.start ^ Feedback.cmd1 ^ Feedback.cmd2 ^ Feedback.speedR_meas ^ Feedback.speedL_meas 
+            Feedback.checksum   = (uint16_t)(Feedback.start ^ Feedback.cmd1 ^ Feedback.cmd2 ^ Feedback.speedR_meas ^ Feedback.speedL_meas
+#ifdef ENABLE_ODOMETRY
+                                           ^ Feedback.wheelR_cnt ^ Feedback.wheelL_cnt
+#endif
                                            ^ Feedback.batVoltage ^ Feedback.boardTemp ^ Feedback.cmdLed);
 
             HAL_UART_Transmit_DMA(&huart3, (uint8_t *)&Feedback, sizeof(Feedback));
@@ -648,12 +693,42 @@ int main(void) {
 
 
 // ===========================================================
+/** GD32F103 detection, values measured on a GD32F103RCT6 (Candas1/simplefoc-work#58):
+ *  - CPUID 0x412FC231: Cortex-M3 r2p1 (STM32F103: r1p1, 0x411FC231)
+ *  - JEP106 manufacturer code of the CoreSight ROM table: 0x51 with 7 continuation codes (not ST)
+ */
+#define GD32F103_CPUID        0x412FC231
+#define GD32F103_JEP106_ID    0x51
+#define GD32F103_JEP106_CONT  7
+static int isGD32F103(void) {
+  if (SCB->CPUID != GD32F103_CPUID) return 0;           // Checked first: the ROM table is read only on an r2p1 core
+  uint32_t pid1   = *(volatile uint32_t *)0xE00FFFE4;   // ROM table peripheral ID registers
+  uint32_t pid2   = *(volatile uint32_t *)0xE00FFFE8;
+  uint32_t pid4   = *(volatile uint32_t *)0xE00FFFD0;
+  uint32_t jep106 = ((pid2 & 0x7) << 4) | ((pid1 >> 4) & 0xF);
+  return jep106 == GD32F103_JEP106_ID && (pid4 & 0xF) == GD32F103_JEP106_CONT;
+}
+
 /** System Clock Configuration
+ *  No crystal: the PLL runs from HSI/2 = 4 MHz.
+ *  - STM32F103: x16 = 64 MHz.
+ *  - GD32F103 (with GD32_108MHZ): x27 = 108 MHz. The 5th multiplier bit (bit 27 of RCC_CFGR, PLLMF[4]) is unknown to the
+ *    STM32 HAL: x27 is written as bit 27 + RCC_PLL_MUL12. The HAL then computes 48 MHz, so SystemCoreClock is set by hand
+ *    afterwards. Nothing may call SystemCoreClockUpdate() or HAL_RCC_GetSysClockFreq() later.
 */
+#define GD32_RCC_CFGR_PLLMF4  (1UL << 27)
 void SystemClock_Config(void) {
   RCC_OscInitTypeDef RCC_OscInitStruct;
   RCC_ClkInitTypeDef RCC_ClkInitStruct;
   RCC_PeriphCLKInitTypeDef PeriphClkInit;
+  int clock108MHz = 0;
+
+  #ifdef GD32_108MHZ
+  if (isGD32F103()) {
+    RCC->CFGR |= GD32_RCC_CFGR_PLLMF4;                           // The PLL is off after reset: its multiplier can be changed
+    clock108MHz = (RCC->CFGR & GD32_RCC_CFGR_PLLMF4) != 0;       // Read back: stay at 64 MHz if the bit did not stick
+  }
+  #endif
 
   /**Initializes the CPU, AHB and APB busses clocks
     */
@@ -662,7 +737,7 @@ void SystemClock_Config(void) {
   RCC_OscInitStruct.HSICalibrationValue = 16;
   RCC_OscInitStruct.PLL.PLLState        = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource       = RCC_PLLSOURCE_HSI_DIV2;
-  RCC_OscInitStruct.PLL.PLLMUL          = RCC_PLL_MUL16;
+  RCC_OscInitStruct.PLL.PLLMUL          = clock108MHz ? RCC_PLL_MUL12 : RCC_PLL_MUL16;  // HAL only writes bits 21:18: bit 27 stays set
   HAL_RCC_OscConfig(&RCC_OscInitStruct);
 
   /**Initializes the CPU, AHB and APB busses clocks
@@ -670,15 +745,18 @@ void SystemClock_Config(void) {
   RCC_ClkInitStruct.ClockType           = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
   RCC_ClkInitStruct.SYSCLKSource        = RCC_SYSCLKSOURCE_PLLCLK;
   RCC_ClkInitStruct.AHBCLKDivider       = RCC_SYSCLK_DIV1;
-  RCC_ClkInitStruct.APB1CLKDivider      = RCC_HCLK_DIV2;
+  RCC_ClkInitStruct.APB1CLKDivider      = RCC_HCLK_DIV2;  // 32 MHz, or 54 MHz at 108 MHz (GD32F103 APB1 max 54 MHz)
   RCC_ClkInitStruct.APB2CLKDivider      = RCC_HCLK_DIV1;
 
   HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2);
 
   PeriphClkInit.PeriphClockSelection    = RCC_PERIPHCLK_ADC;
-  // PeriphClkInit.AdcClockSelection    = RCC_ADCPCLK2_DIV8;  // 8 MHz
-  PeriphClkInit.AdcClockSelection       = RCC_ADCPCLK2_DIV4;  // 16 MHz
+  PeriphClkInit.AdcClockSelection       = clock108MHz ? RCC_ADCPCLK2_DIV8 : RCC_ADCPCLK2_DIV6;  // 13.5 or 10.7 MHz (ADC clock max 14 MHz)
   HAL_RCCEx_PeriphCLKConfig(&PeriphClkInit);
+
+  if (clock108MHz) {
+    SystemCoreClock = 108000000;   // HAL_RCC_ClockConfig() computed 48 MHz from the 4 multiplier bits it knows
+  }
 
   /**Configure the Systick interrupt time
     */

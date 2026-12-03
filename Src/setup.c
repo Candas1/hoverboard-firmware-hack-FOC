@@ -64,10 +64,10 @@ volatile adc_buf_t adc_buffer;
   __HAL_RCC_DMA1_CLK_ENABLE();
   
   /* DMA1_Channel6_IRQn interrupt configuration */
-  HAL_NVIC_SetPriority(DMA1_Channel6_IRQn, 3, 0);
+  HAL_NVIC_SetPriority(DMA1_Channel6_IRQn, 1, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel6_IRQn);
   /* DMA1_Channel7_IRQn interrupt configuration */
-  HAL_NVIC_SetPriority(DMA1_Channel7_IRQn, 3, 0);
+  HAL_NVIC_SetPriority(DMA1_Channel7_IRQn, 1, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel7_IRQn);
   
   huart2.Instance = USART2;
@@ -91,10 +91,10 @@ void UART3_Init(void)
 
   /* DMA interrupt init */
   /* DMA1_Channel2_IRQn interrupt configuration */
-  HAL_NVIC_SetPriority(DMA1_Channel2_IRQn, 3, 0);
+  HAL_NVIC_SetPriority(DMA1_Channel2_IRQn, 1, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel2_IRQn);
   /* DMA1_Channel3_IRQn interrupt configuration */
-  HAL_NVIC_SetPriority(DMA1_Channel3_IRQn, 3, 0);
+  HAL_NVIC_SetPriority(DMA1_Channel3_IRQn, 1, 0);
   HAL_NVIC_EnableIRQ(DMA1_Channel3_IRQn);
   
   huart3.Instance = USART3;
@@ -163,7 +163,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
     __HAL_LINKDMA(uartHandle,hdmatx,hdma_usart2_tx);
 
     /* USART2 interrupt Init */
-    HAL_NVIC_SetPriority(USART2_IRQn, 3, 0);
+    HAL_NVIC_SetPriority(USART2_IRQn, 1, 0);
     HAL_NVIC_EnableIRQ(USART2_IRQn);
   /* USER CODE BEGIN USART2_MspInit 1 */
 	__HAL_UART_ENABLE_IT (uartHandle, UART_IT_IDLE);  // Enable the USART IDLE line detection interrupt
@@ -218,7 +218,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
     __HAL_LINKDMA(uartHandle,hdmatx,hdma_usart3_tx);
 
     /* USART3 interrupt Init */
-    HAL_NVIC_SetPriority(USART3_IRQn, 3, 0);
+    HAL_NVIC_SetPriority(USART3_IRQn, 1, 0);
     HAL_NVIC_EnableIRQ(USART3_IRQn);
   /* USER CODE BEGIN USART3_MspInit 1 */
 	__HAL_UART_ENABLE_IT (uartHandle, UART_IT_IDLE);  // Enable the USART IDLE line detection interrupt
@@ -312,6 +312,50 @@ void I2C_Init(void)
   __HAL_RCC_I2C2_FORCE_RESET();
   __HAL_RCC_I2C2_RELEASE_RESET();
   HAL_I2C_Init(&hi2c2);
+
+  /* Peripheral DMA init*/
+/*  __HAL_RCC_DMA1_CLK_ENABLE();
+*/  
+  /* DMA1_Channel4_IRQn interrupt configuration */
+/*  HAL_NVIC_SetPriority(DMA1_Channel4_IRQn, 1, 4);
+  HAL_NVIC_EnableIRQ(DMA1_Channel4_IRQn);
+*/
+  /* DMA1_Channel5_IRQn interrupt configuration */
+/*  HAL_NVIC_SetPriority(DMA1_Channel5_IRQn, 1, 3);
+  HAL_NVIC_EnableIRQ(DMA1_Channel5_IRQn);
+*/
+
+/*  hdma_i2c2_rx.Instance = DMA1_Channel5;
+  hdma_i2c2_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;
+  hdma_i2c2_rx.Init.PeriphInc = DMA_PINC_DISABLE;
+  hdma_i2c2_rx.Init.MemInc = DMA_MINC_ENABLE;
+  hdma_i2c2_rx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
+  hdma_i2c2_rx.Init.MemDataAlignment = DMA_MDATAALIGN_BYTE;
+  hdma_i2c2_rx.Init.Mode = DMA_NORMAL;
+  hdma_i2c2_rx.Init.Priority = DMA_PRIORITY_MEDIUM;
+  HAL_DMA_Init(&hdma_i2c2_rx);
+
+  __HAL_LINKDMA(&hi2c2,hdmarx,hdma_i2c2_rx);
+*/
+
+/*  hdma_i2c2_tx.Instance = DMA1_Channel4;
+  hdma_i2c2_tx.Init.Direction = DMA_MEMORY_TO_PERIPH;
+  hdma_i2c2_tx.Init.PeriphInc = DMA_PINC_DISABLE;
+  hdma_i2c2_tx.Init.MemInc = DMA_MINC_ENABLE;
+  hdma_i2c2_tx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
+  hdma_i2c2_tx.Init.MemDataAlignment = DMA_MDATAALIGN_BYTE;
+  hdma_i2c2_tx.Init.Mode = DMA_NORMAL;
+  hdma_i2c2_tx.Init.Priority = DMA_PRIORITY_MEDIUM;
+  HAL_DMA_Init(&hdma_i2c2_tx);
+
+  __HAL_LINKDMA(&hi2c2,hdmatx,hdma_i2c2_tx);
+*/
+  /* Peripheral interrupt init */
+/*  HAL_NVIC_SetPriority(I2C2_EV_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(I2C2_EV_IRQn);
+  HAL_NVIC_SetPriority(I2C2_ER_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(I2C2_ER_IRQn);
+*/
 }
 
 void MX_GPIO_Init(void) {
@@ -348,6 +392,14 @@ void MX_GPIO_Init(void) {
   GPIO_InitStruct.Pin = CHARGER_PIN;
   HAL_GPIO_Init(CHARGER_PORT, &GPIO_InitStruct);
 
+  // Timer break inputs (active low). The pull-up keeps them inactive on boards where they are not wired.
+  GPIO_InitStruct.Pin = LEFT_TIM_BKIN_PIN;
+  HAL_GPIO_Init(LEFT_TIM_BKIN_PORT, &GPIO_InitStruct);
+  GPIO_InitStruct.Pin = RIGHT_TIM_BKIN_PIN;
+  HAL_GPIO_Init(RIGHT_TIM_BKIN_PORT, &GPIO_InitStruct);
+  LEFT_TIM->SR  = ~TIM_SR_BIF;   // Clear a break flag set while the pins were floating (timers are set up before the GPIOs)
+  RIGHT_TIM->SR = ~TIM_SR_BIF;
+
   #if defined(SUPPORT_BUTTONS_LEFT) || defined(SUPPORT_BUTTONS_RIGHT)
   GPIO_InitStruct.Pin = BUTTON1_PIN;
   HAL_GPIO_Init(BUTTON1_PORT, &GPIO_InitStruct);
@@ -356,11 +408,13 @@ void MX_GPIO_Init(void) {
   #endif
   
 
+  // Variant 0 reads the power button with the ADC (adc_buffer.onoff): analog input. GPIO_MODE_ANALOG used to be
+  // written to Pull instead of Mode, which left an input with an internal pull: about 1900-2200 read whatever the
+  // button (GD32F103), above the 200 "pressed" threshold. Analog: about 20 released, 1500-1700 pressed.
   #if BOARD_VARIANT == 0
-  GPIO_InitStruct.Pull = GPIO_MODE_ANALOG;
-  #else
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   #endif
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
 
   GPIO_InitStruct.Pin = BUTTON_PIN;
   HAL_GPIO_Init(BUTTON_PORT, &GPIO_InitStruct);
@@ -460,7 +514,7 @@ void MX_TIM1_Init(void) {
   htim_right.Instance               = RIGHT_TIM;
   htim_right.Init.Prescaler         = 0;
   htim_right.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED3;
-  htim_right.Init.Period            = PWM_PER;
+  htim_right.Init.Period            = pwmPeriod;
   htim_right.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
   htim_right.Init.RepetitionCounter = 1;
   htim_right.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -476,7 +530,7 @@ void MX_TIM1_Init(void) {
   sConfigOC.OCFastMode   = TIM_OCFAST_DISABLE;
   sConfigOC.OCIdleState  = TIM_OCIDLESTATE_RESET;
   sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_SET;
-  sConfigOC.Pulse  = PWM_PER - 50;
+  sConfigOC.Pulse  = pwmPeriod - pwmTicks(50);
   HAL_TIM_PWM_ConfigChannel(&htim_right, &sConfigOC, TIM_CHANNEL_4);
   HAL_TIM_PWM_Start(&htim_right, TIM_CHANNEL_4);
   
@@ -488,8 +542,8 @@ void MX_TIM1_Init(void) {
   sBreakDeadTimeConfig.OffStateRunMode  = TIM_OSSR_ENABLE;
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_ENABLE;
   sBreakDeadTimeConfig.LockLevel        = TIM_LOCKLEVEL_OFF;
-  sBreakDeadTimeConfig.DeadTime         = DEAD_TIME;
-  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // For AT32 type board's overcurrent trigger, shouldn't impact other boards
+  sBreakDeadTimeConfig.DeadTime         = deadTimeTicks();
+  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // Hardware overcurrent: BKIN low turns the outputs off (pull-up when not wired)
   sBreakDeadTimeConfig.BreakPolarity    = TIM_BREAKPOLARITY_LOW;
   sBreakDeadTimeConfig.AutomaticOutput  = TIM_AUTOMATICOUTPUT_DISABLE;
   HAL_TIMEx_ConfigBreakDeadTime(&htim_right, &sBreakDeadTimeConfig);
@@ -500,10 +554,20 @@ void MX_TIM1_Init(void) {
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_1);
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_2);
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_3);
+  setBridgeOutputs(htim_right.Instance, 0);   // Bridge off until the motors are enabled (the FOC interrupt switches it)
   
   __HAL_TIM_ENABLE_IT(&htim_right, TIM_IT_UPDATE);
-  HAL_NVIC_SetPriority(TIM1_UP_IRQn, 0, 0);
+  HAL_NVIC_SetPriority(TIM1_UP_IRQn, 1, 0);  // Buzzer and regular ADC start: must not preempt the FOC interrupt
   HAL_NVIC_EnableIRQ(TIM1_UP_IRQn);
+
+  // Interleaving: TIM8 half a period (one count up, ARR ticks) apart from TIM1, so that the current measurements of the
+  // two motors (CC4 of each timer) alternate: FOC interrupt at 2 x PWM_FREQ, each motor at PWM_FREQ. Without it both
+  // timers count in phase, each measurement trigger is missed every other period (measured: 8 kHz per motor).
+  // TIM8 is gated by TIM1: stopping TIM1 stops both. Both counters then have the same direction.
+  RIGHT_TIM->CR1 &= ~TIM_CR1_CEN;
+  RIGHT_TIM->CNT = 1;                          // Near the bottom (counting up, or reaching 0 then up)
+  LEFT_TIM->CNT  = htim_left.Init.Period - 1;  // Near the top (reaching ARR then down, or counting down)
+  RIGHT_TIM->CR1 |= TIM_CR1_CEN;
 }
 
 void MX_TIM8_Init(void) {
@@ -519,7 +583,7 @@ void MX_TIM8_Init(void) {
   htim_left.Instance               = LEFT_TIM;
   htim_left.Init.Prescaler         = 0;
   htim_left.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED1;
-  htim_left.Init.Period            = PWM_PER;
+  htim_left.Init.Period            = pwmPeriod;
   htim_left.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
   htim_left.Init.RepetitionCounter = 0;
   htim_left.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -533,9 +597,8 @@ void MX_TIM8_Init(void) {
   sTimConfig.SlaveMode    = TIM_SLAVEMODE_GATED;
   HAL_TIM_SlaveConfigSynchronization(&htim_left, &sTimConfig);
 
-  // Start counting >0 to effectively offset timers by the time it takes for one ADC conversion to complete.
-  // This method allows that the Phase currents ADC measurements are properly aligned with LOW-FET ON region for both motors
-  LEFT_TIM->CNT 		     = htim_left.Init.Period; //ADC_TOTAL_CONV_TIME
+  // The half period offset between TIM8 and TIM1 is set at the end of MX_TIM1_Init(): a value written here is lost
+  // when TIM1 starts (measured on GD32F103: both counters in phase)
 
   sConfigOC.OCMode       = TIM_OCMODE_PWM1;
   sConfigOC.OCPolarity   = TIM_OCPOLARITY_HIGH;
@@ -543,7 +606,7 @@ void MX_TIM8_Init(void) {
   sConfigOC.OCFastMode   = TIM_OCFAST_DISABLE;
   sConfigOC.OCIdleState  = TIM_OCIDLESTATE_RESET;
   sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_SET;
-  sConfigOC.Pulse  = PWM_PER - 50;
+  sConfigOC.Pulse  = pwmPeriod - pwmTicks(50);
   HAL_TIM_PWM_ConfigChannel(&htim_left, &sConfigOC, TIM_CHANNEL_4);
   HAL_TIM_PWM_Start(&htim_left, TIM_CHANNEL_4);
   
@@ -555,8 +618,8 @@ void MX_TIM8_Init(void) {
   sBreakDeadTimeConfig.OffStateRunMode  = TIM_OSSR_ENABLE;
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_ENABLE;
   sBreakDeadTimeConfig.LockLevel        = TIM_LOCKLEVEL_OFF;
-  sBreakDeadTimeConfig.DeadTime         = DEAD_TIME;
-  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // For AT32 type board's overcurrent trigger, shouldn't impact other boards
+  sBreakDeadTimeConfig.DeadTime         = deadTimeTicks();
+  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // Hardware overcurrent: BKIN low turns the outputs off (pull-up when not wired)
   sBreakDeadTimeConfig.BreakPolarity    = TIM_BREAKPOLARITY_LOW;
   sBreakDeadTimeConfig.AutomaticOutput  = TIM_AUTOMATICOUTPUT_DISABLE;
   HAL_TIMEx_ConfigBreakDeadTime(&htim_left, &sBreakDeadTimeConfig);
@@ -567,6 +630,7 @@ void MX_TIM8_Init(void) {
   HAL_TIMEx_PWMN_Start(&htim_left, TIM_CHANNEL_1);
   HAL_TIMEx_PWMN_Start(&htim_left, TIM_CHANNEL_2);
   HAL_TIMEx_PWMN_Start(&htim_left, TIM_CHANNEL_3);
+  setBridgeOutputs(htim_left.Instance, 0);   // Bridge off until the motors are enabled (the FOC interrupt switches it)
 
 }
 
@@ -635,7 +699,7 @@ void MX_ADC1_Init(void) {
   DMA1_Channel1->CCR |= DMA_CCR_EN;
 
   HAL_ADCEx_InjectedStart_IT(&hadc1);
-  HAL_NVIC_SetPriority(ADC1_2_IRQn, 1, 0);
+  HAL_NVIC_SetPriority(ADC1_2_IRQn, 0, 0);   // FOC interrupt: the only peripheral interrupt at preemption priority 0
   HAL_NVIC_EnableIRQ(ADC1_2_IRQn);
 }
 

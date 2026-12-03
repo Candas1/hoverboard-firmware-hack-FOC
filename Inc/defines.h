@@ -28,10 +28,10 @@
 
 
 // ############################### DO-NOT-TOUCH SETTINGS ###############################
-#define MCU_FREQ         64000000     // MCU frequency
 #define PWM_FREQ            16000     // PWM frequency in Hz / is also used for buzzer
-#define PWM_PER MCU_FREQ/2/PWM_FREQ   // PWM Period
-#define DEAD_TIME              48     // PWM deadtime
+#define PWM_PER_64MHZ        2000     // PWM period at 64 MHz (64 MHz / 2 / PWM_FREQ). The model outputs (-1000..1000) and the timer values written
+                                      // in ticks at 64 MHz are converted to the real period with pwmTicks() (bldc.c)
+#define DEAD_TIME_NS          750     // PWM deadtime in ns (48 ticks at 64 MHz). Must stay below 128 ticks (1.18 us at 108 MHz)
 #ifdef VARIANT_TRANSPOTTER
   #define DELAY_IN_MAIN_LOOP    2
 #else
@@ -40,7 +40,7 @@
 #define TIMEOUT                20     // number of wrong / missing input commands before emergency off
 #define DC_SHUNT               0.0035 // Resistance of DC shunt in ohms, 0.0035 for 2 R007 shunts 
 #define OPAMP_FACTOR           11 
-#define A2BIT_CONV             DC_SHUNT * OPAMP_FACTOR * 4095 / 3.3 // A to bit for current conversion on ADC. Example: 1 A = 50, 2 A = 100, etc
+#define A2BIT_CONV             ((int)(DC_SHUNT * OPAMP_FACTOR * 4095 / 3.3 + 0.5)) // A to bit for current conversion on ADC, rounded to an integer (= 48). Example: 1 A = 48, 2 A = 96, etc
 // #define PRINTF_FLOAT_SUPPORT          // [-] Uncomment this for printf to support float on Serial Debug. It will increase code size! Better to avoid it!
 
 // ADC conversion time definitions
@@ -53,16 +53,6 @@
 #define ADC_CONV_TIME_71C5      (84)  //Total ADC clock cycles / conversion = ( 71.5+12.5)
 #define ADC_CONV_TIME_239C5     (252) //Total ADC clock cycles / conversion = (239.5+12.5)
 
-// This settings influences the actual sample-time. Only use definitions above
-// This parameter needs to be the same as the ADC conversion for Current Phase of the FIRST Motor in setup.c
-#define ADC_CONV_CLOCK_CYCLES   (ADC_CONV_TIME_1C5)
-
-// Set the configured ADC divider. This parameter needs to be the same ADC divider as PeriphClkInit.AdcClockSelection (see main.c)
-#define ADC_CLOCK_DIV           (4)
-
-// ADC Total conversion time: this will be used to offset TIM8 in advance of TIM1 to align the Phase current ADC measurement
-// This parameter is used in setup.c
-#define ADC_TOTAL_CONV_TIME     (ADC_CLOCK_DIV * ADC_CONV_CLOCK_CYCLES) // = ((SystemCoreClock / ADC_CLOCK_HZ) * ADC_CONV_CLOCK_CYCLES), where ADC_CLOCK_HZ = SystemCoreClock/ADC_CLOCK_DIV
 // ########################### END OF  DO-NOT-TOUCH SETTINGS ############################
 
 
@@ -96,6 +86,8 @@
 #define LEFT_TIM_WH_PORT GPIOC
 #define LEFT_TIM_WL_PIN GPIO_PIN_1
 #define LEFT_TIM_WL_PORT GPIOB
+#define LEFT_TIM_BKIN_PIN GPIO_PIN_6    // TIM8_BKIN, pulled low by the overcurrent transistor of the left DC shunt
+#define LEFT_TIM_BKIN_PORT GPIOA
 
 #define RIGHT_TIM TIM1
 #define RIGHT_TIM_U CCR1
@@ -113,6 +105,8 @@
 #define RIGHT_TIM_WH_PORT GPIOA
 #define RIGHT_TIM_WL_PIN GPIO_PIN_15
 #define RIGHT_TIM_WL_PORT GPIOB
+#define RIGHT_TIM_BKIN_PIN GPIO_PIN_12  // TIM1_BKIN, pulled low by the overcurrent transistor of the right DC shunt
+#define RIGHT_TIM_BKIN_PORT GPIOB
 
 
 #define LEFT_DC_CUR_PIN GPIO_PIN_0

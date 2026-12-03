@@ -119,16 +119,17 @@ LoopFillZerobss:
 
 /**
  * @brief  This is the code that gets called when the processor receives an
- *         unexpected interrupt.  This simply enters an infinite loop, preserving
- *         the system state for examination by a debugger.
+ *         unexpected interrupt. It jumps to HardFault_Handler, which turns the
+ *         PWM outputs off.
  *
  * @param  None
  * @retval : None
 */
     .section .text.Default_Handler,"ax",%progbits
 Default_Handler:
-Infinite_Loop:
-  b Infinite_Loop
+  /* An enabled interrupt without a handler is a firmware bug: handle it like a hard fault,
+     so the PWM outputs are turned off instead of looping here with the motors still driven. */
+  b HardFault_Handler
   .size Default_Handler, .-Default_Handler
 /******************************************************************************
 *

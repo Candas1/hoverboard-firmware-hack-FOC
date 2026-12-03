@@ -83,8 +83,10 @@ In all FOC control modes, the controller features maximum motor speed and maximu
  - The Field Weakening is a linear interpolation from 0 to FIELD_WEAK_MAX or PHASE_ADV_MAX (depeding if FOC or SIN is selected, respectively)
  - The Field Weakening starts engaging at FIELD_WEAK_LO and reaches the maximum value at FIELD_WEAK_HI
  - The figure below shows different possible calibrations for Field Weakening / Phase Advance
- ![Field Weakening](/docs/pictures/FieldWeakening.png) 
- - If you re-calibrate the Field Weakening please take all the safety measures! The motors can spin very fast!
+ ![Field Weakening](/docs/pictures/FieldWeakening.png)
+ 
+ ⚠️ If you re-calibrate the Field Weakening please take all the safety measures! The motors can spin very fast!
+ Power consumption will be highly increase and you can trigger the overvoltage protection of your BMS ⚠️
 
 
 ### Parameters
@@ -136,10 +138,11 @@ Of course the firmware can be further customized for other needs or projects.
 - **Hoverboard driver for ROS:** [https://github.com/alex-makarov/hoverboard-driver](https://github.com/alex-makarov/hoverboard-driver)
 - **Ongoing OneWheel project:** [https://forum.esk8.news/t/yet-another-hoverboard-to-onewheel-project/60979/14](https://forum.esk8.news/t/yet-another-hoverboard-to-onewheel-project/60979/14)
 - **ST Community:** [Custom FOC motor control](https://community.st.com/s/question/0D50X0000B28qTDSQY/custom-foc-control-current-measurement-dma-timer-interrupt-needs-review)
-
+- **Android app for flashed hoverborad with remote control and interface** [Usb connection required](https://github.com/elioscordo/hoverdroid)
 <a/>
 
-- **Telegram Community:** If you are an enthusiast join our [Hooover Telegram Group](https://t.me/joinchat/BHWO_RKu2LT5ZxEkvUB8uw)
+- **Telegram Community:** The telegram group was closed by the owners, but no problem, we already launched a copy on matrix which is better than telegram anyways :)
+- **Matrix Community:** [Join the new matrix group here](https://matrix.to/#/#hooover:brunner.ninja) (we imported all old telegram messages from the past 5+ years including pictures there)
 
 ---
 ## Stargazers

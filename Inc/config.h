@@ -73,7 +73,22 @@
 #define TEMP_WARNING            600       // annoying fast beeps [°C * 10].  Here 60.0 °C
 #define TEMP_POWEROFF_ENABLE    0         // to poweroff or not to poweroff, 1 or 0, DO NOT ACTIVITE WITHOUT CALIBRATION!
 #define TEMP_POWEROFF           650       // overheat poweroff. (while not driving) [°C * 10]. Here 65.0 °C
+
+// ############################### STARTUP DELAY ################################
+#define STARTUP_DELAY_MS        500       // startup delay [ms] before power latch is activated. Prevents spurious power-on from brief supply glitches (e.g. UART back-powering).
 // ######################## END OF TEMPERATURE ###############################
+
+// ############################### WATCHDOG ######################################
+// The independent watchdog (IWDG) resets the MCU when the main loop stops, or when the FOC interrupt stops
+// while the PWM outputs are on (the motors would keep the last duty cycle without control).
+// Blocking transfers longer than the timeout (stuck I2C bus with Nunchuk or LCD: 100 ms HAL timeout) also reset the MCU.
+#define WATCHDOG_ENABLE                     // [-] Comment out to disable the watchdog
+#define WATCHDOG_RELOAD         750         // [-] Timeout in LSI/4 ticks. LSI is about 40 kHz (30 to 60 kHz on STM32F103, check your MCU datasheet): 750 = 75 ms (50 to 100 ms)
+// ########################### END OF WATCHDOG ###################################
+
+// ############################### ODOMETRY ######################################
+// #define ENABLE_ODOMETRY                   // [-] Enable hall sensor tick counters for wheel odometry (adds wheelR_cnt / wheelL_cnt to serial feedback)
+// ########################### END OF ODOMETRY ###################################
 
 
 
@@ -136,9 +151,8 @@
 // ########################### END OF MOTOR CONTROL ########################
 
 // Experimental
-#define DT_COMP 0        // Compensation of the deadtime
-#define DT_COMP_THRES 12  // Threshold for compensation of the deadtime
 #define PHASE_BALANCING 0 // Balance phase current, useful when mosfets with different RDSON are mixed
+#define GD32_108MHZ       // Run a GD32F103 at 108 MHz instead of 64 MHz (detected at start-up, an STM32F103 stays at 64 MHz). Comment out to keep 64 MHz
 
 // ############################## DEFAULT SETTINGS ############################
 // Default settings will be applied at the end of this config file if not set before
@@ -218,7 +232,7 @@
 */
 
 // #define DEBUG_SERIAL_USART2          // left sensor board cable, disable if ADC or PPM is used!
-#define DEBUG_SERIAL_USART3          // right sensor board cable, disable if I2C (nunchuk or lcd) is used!
+// #define DEBUG_SERIAL_USART3          // right sensor board cable, disable if I2C (nunchuk or lcd) is used!
 // #define DEBUG_SERIAL_PROTOCOL        // uncomment this to send user commands to the board, change parameters and print specific signals (see comms.c for the user commands)
 // #define DEBUG_SEGGER_RTT             // uncomment to enable debug via stlink
 // ########################### END OF DEBUG SERIAL ############################
@@ -228,6 +242,11 @@
 // ############################### DEBUG LCD ###############################
 // #define DEBUG_I2C_LCD                // standard 16x2 or larger text-lcd via i2c-converter on right sensor board cable
 // ########################### END OF DEBUG LCD ############################
+
+
+// ############################### BUZZER ENABLE / DISABLE ###############################
+#define BUZZER_ENABLED              // If enabled the buzzer will buzz, otherwise not.
+// ########################### END OF BUZZER ENABLE / DISABLE ############################
 
 
 
