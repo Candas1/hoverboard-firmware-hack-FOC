@@ -77,7 +77,9 @@ extern ADC_HandleTypeDef hadc3;
 motor_t motorL = {
                   .num = 0, 
                   .htim = &htim_left,
-                  .hall_port = LEFT_HALL_U_PORT,
+                  .hallA_port = LEFT_HALL_U_PORT,
+                  .hallB_port = LEFT_HALL_V_PORT,
+                  .hallC_port = LEFT_HALL_W_PORT,
                   .hallA_pin = LEFT_HALL_U_PIN,
                   .hallB_pin = LEFT_HALL_V_PIN,
                   .hallC_pin = LEFT_HALL_W_PIN,
@@ -96,7 +98,9 @@ motor_t motorL = {
 motor_t motorR = {
                   .num = 1,
                   .htim = &htim_right,
-                  .hall_port = RIGHT_HALL_U_PORT,
+                  .hallA_port = RIGHT_HALL_U_PORT,
+                  .hallB_port = RIGHT_HALL_V_PORT,
+                  .hallC_port = RIGHT_HALL_W_PORT,
                   .hallA_pin = RIGHT_HALL_U_PIN,
                   .hallB_pin = RIGHT_HALL_V_PIN,
                   .hallC_pin = RIGHT_HALL_W_PIN,
@@ -294,17 +298,14 @@ uint8_t deadTimeTicks(void){
 void runMotor(motor_t *motor){
   // ############################### MOTOR CONTROL ###############################
 
-  // Works because all the halls from same motor are on the same GPIO port, so we can read whole port state in one go
-  uint32_t tmp_IDR = (motor->hall_port)->IDR;
-
   /* Set motor inputs here */
   motor->rtU->b_motEna     = enableFin && motor->enable;
   motor->rtP->b_diagEna    = motor->test < 7 ? 0 : motor->enable; // Diag off during checks
   motor->rtU->z_ctrlModReq = ctrlModReq;
   motor->rtU->r_inpTgt     = motor->num == 0 ? pwml : pwmr;
-  motor->rtU->b_hallA      = !(tmp_IDR & motor->hallA_pin);
-  motor->rtU->b_hallB      = !(tmp_IDR & motor->hallB_pin);
-  motor->rtU->b_hallC      = !(tmp_IDR & motor->hallC_pin);
+  motor->rtU->b_hallA      = !(motor->hallA_port->IDR & motor->hallA_pin);
+  motor->rtU->b_hallB      = !(motor->hallB_port->IDR & motor->hallB_pin);
+  motor->rtU->b_hallC      = !(motor->hallC_port->IDR & motor->hallC_pin);
   // rtU_Left.a_mechAngle   = ...; // Angle input in DEGREES [0,360] in fixdt(1,16,4) data type. If `angle` is float use `= (int16_t)floor(angle * 16.0F)` If `angle` is integer use `= (int16_t)(angle << 4)`
   
   // Test 0 is offset calibration, after that offset can be substracted from adc reading

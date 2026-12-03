@@ -70,7 +70,9 @@ typedef struct
   TIM_HandleTypeDef *htim;
   int16_t duty[3];
   // Hall
-  GPIO_TypeDef *hall_port;
+  GPIO_TypeDef *hallA_port;      // Each hall has its own port: they do not have to be on the same port
+  GPIO_TypeDef *hallB_port;
+  GPIO_TypeDef *hallC_port;
   uint16_t hallA_pin;
   uint16_t hallB_pin;
   uint16_t hallC_pin;
