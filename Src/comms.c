@@ -374,6 +374,7 @@ int8_t incrParamVal(uint8_t index) {
 
 // Get internal Parameter value and save it to EEprom for all paraemeter with an address assigned 
 int8_t saveAllParamVal() {
+  watchdogFlashStart();
   HAL_FLASH_Unlock();
   EE_WriteVariable(VirtAddVarTab[0] , (uint16_t)FLASH_WRITE_KEY);
   for(int i=0;i<PARAM_SIZE(params);i++){ 
@@ -383,6 +384,7 @@ int8_t saveAllParamVal() {
     }
   }
   HAL_FLASH_Lock();
+  watchdogFlashEnd();
   return 1;
 }
 

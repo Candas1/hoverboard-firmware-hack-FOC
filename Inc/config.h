@@ -78,6 +78,13 @@
 #define STARTUP_DELAY_MS        500       // startup delay [ms] before power latch is activated. Prevents spurious power-on from brief supply glitches (e.g. UART back-powering).
 // ######################## END OF TEMPERATURE ###############################
 
+// ############################### WATCHDOG ######################################
+// The independent watchdog (IWDG) resets the MCU when the main loop stops, or when the FOC interrupt stops
+// while the PWM outputs are on (the motors would keep the last duty cycle without control).
+#define WATCHDOG_ENABLE                     // [-] Comment out to disable the watchdog
+#define WATCHDOG_RELOAD         750         // [-] Timeout in LSI/4 ticks. LSI is about 40 kHz (30 to 60 kHz on STM32F103, check your MCU datasheet): 750 = 75 ms (50 to 100 ms)
+// ########################### END OF WATCHDOG ###################################
+
 // ############################### ODOMETRY ######################################
 // #define ENABLE_ODOMETRY                   // [-] Enable hall sensor tick counters for wheel odometry (adds wheelR_cnt / wheelL_cnt to serial feedback)
 // ########################### END OF ODOMETRY ###################################

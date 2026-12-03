@@ -147,9 +147,12 @@ void TIM1_UP_IRQHandler(){
   SET_BIT(ADC1->CR2, (ADC_CR2_SWSTART | ADC_CR2_EXTTRIG));
 }
 
+volatile uint32_t focCount = 0;  // Number of FOC interrupts, checked by the watchdog
+
 void ADC1_2_IRQHandler(void){
   GPIOA->BSRR = GPIO_BSRR_BS2; // Output high
   __disable_irq();
+  focCount++;
   // Reconfigure ADC triggers and channels to sample the alternate motor
   switchADC();
 

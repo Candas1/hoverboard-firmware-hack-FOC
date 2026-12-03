@@ -1533,9 +1533,11 @@ void sideboardSensors(uint8_t sensors) {
 void saveConfig() {
   #ifdef VARIANT_TRANSPOTTER
     if (saveValue_valid) {
+      watchdogFlashStart();
       HAL_FLASH_Unlock();
       EE_WriteVariable(VirtAddVarTab[0], saveValue);
       HAL_FLASH_Lock();
+      watchdogFlashEnd();
     }
   #endif
   #if !defined(VARIANT_HOVERBOARD) && !defined(VARIANT_TRANSPOTTER)
@@ -1543,7 +1545,7 @@ void saveConfig() {
       #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
         printf("Saving configuration to EEprom\r\n");
       #endif
-
+      watchdogFlashStart();
       HAL_FLASH_Unlock();
       EE_WriteVariable(VirtAddVarTab[0] , (uint16_t)FLASH_WRITE_KEY);
       EE_WriteVariable(VirtAddVarTab[1] , (uint16_t)rtP_Left.i_max);
@@ -1559,9 +1561,72 @@ void saveConfig() {
         EE_WriteVariable(VirtAddVarTab[10+8*i] , (uint16_t)input2[i].max);
       }
       HAL_FLASH_Lock();
+      watchdogFlashEnd();
     }
-  #endif 
+  #endif
 }
+
+
+/* =========================== Watchdog =========================== */
+
+extern volatile uint32_t focCount;    // Incremented by the FOC interrupt
+static uint32_t focCountLastFeed = 0;
+
+// Start the independent watchdog. Once started it cannot be stopped, only reset by the MCU reset.
+void watchdogInit(void) {
+#ifdef WATCHDOG_ENABLE
+  DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;  // Pause the watchdog while a debugger halts the MCU
+  IWDG->KR  = 0xCCCC;                     // Start the watchdog
+  watchdogSetTimeout(0, WATCHDOG_RELOAD); // LSI / 4
+#endif
+}
+
+// Change the watchdog timeout: prescaler value for IWDG->PR (0 = LSI/4 ... 6 = LSI/256), reload 0..4095.
+void watchdogSetTimeout(uint8_t prescaler, uint16_t reload) {
+#ifdef WATCHDOG_ENABLE
+  IWDG->KR  = 0x5555;                     // Unlock PR and RLR
+  IWDG->PR  = prescaler;
+  IWDG->RLR = reload;
+  while (IWDG->SR != 0) {}                // Wait until the new values are taken into account
+  IWDG->KR  = 0xAAAA;                     // Reload the counter
+#endif
+}
+
+// Feed the watchdog, but only if the FOC interrupt ran since the last call, or if the PWM outputs are off.
+// A FOC interrupt that stops while the PWM is on leaves the motors on the last duty cycle: let the watchdog reset.
+void watchdogFeed(void) {
+#ifdef WATCHDOG_ENABLE
+  uint8_t pwmOn = (LEFT_TIM->BDTR & TIM_BDTR_MOE) || (RIGHT_TIM->BDTR & TIM_BDTR_MOE);
+  if (focCount != focCountLastFeed || !pwmOn) {
+    focCountLastFeed = focCount;
+    IWDG->KR = 0xAAAA;
+  }
+#endif
+}
+
+// Flash erase stalls the CPU, no code runs and the watchdog cannot be fed. Use a long timeout around flash writes.
+void watchdogFlashStart(void) {
+  watchdogSetTimeout(6, 4095);            // LSI/256, about 26 s at 40 kHz
+}
+
+void watchdogFlashEnd(void) {
+  watchdogSetTimeout(0, WATCHDOG_RELOAD); // Back to the normal timeout
+}
+
+#ifdef WATCHDOG_ENABLE
+// Same as HAL_Delay() in the HAL, but keeps feeding the watchdog while waiting: the firmware uses
+// blocking delays (beeps, input calibration, power button) much longer than the watchdog timeout.
+void HAL_Delay(__IO uint32_t Delay) {
+  uint32_t tickstart = HAL_GetTick();
+  uint32_t wait = Delay;
+  if (wait < HAL_MAX_DELAY) {
+    wait++;                               // Add a period to guarantee the minimum wait
+  }
+  while ((HAL_GetTick() - tickstart) < wait) {
+    watchdogFeed();
+  }
+}
+#endif
 
 
 void poweroff(void) {
@@ -1577,7 +1642,7 @@ void poweroff(void) {
   }
   saveConfig();
   HAL_GPIO_WritePin(OFF_PORT, OFF_PIN, GPIO_PIN_RESET);
-  while(1) {}
+  while(1) { watchdogFeed(); }   // Wait for the power to go off. Keep feeding: a watchdog reset would switch the board on again
 }
 
 int8_t onoffpressed(void){

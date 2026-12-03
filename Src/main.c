@@ -231,7 +231,8 @@ int main(void) {
   HAL_GPIO_WritePin(OFF_PORT, OFF_PIN, GPIO_PIN_SET);   // Activate Latch
 
   Input_Lim_Init();   // Input Limitations Init
-  Input_Init();       // Input Init
+  Input_Init();       // Input Init (may erase flash pages, so before the watchdog starts)
+  watchdogInit();     // From here, the MCU resets if the main loop stops, or the FOC interrupt stops with the PWM on
 
   HAL_ADC_Start(&hadc1);
   HAL_ADC_Start(&hadc2);
@@ -282,6 +283,8 @@ int main(void) {
   HAL_Delay(2000);
 
   while(1) {
+    watchdogFeed();
+
     if (buzzerTimer - buzzerTimer_prev > 16*DELAY_IN_MAIN_LOOP) {   // 1 ms = 16 ticks buzzerTimer
 
     readCommand();                        // Read Command: input1[inIdx].cmd, input2[inIdx].cmd
