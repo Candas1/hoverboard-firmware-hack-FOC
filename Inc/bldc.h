@@ -98,6 +98,8 @@ typedef struct
 
 void TIM1_Update(void);
 extern uint16_t pwmPeriod;
+extern motor_t motorL;
+extern motor_t motorR;
 uint16_t pwmTicks(uint16_t ticksAt64MHz);
 void pwmTimingInit(void);
 uint8_t deadTimeTicks(void);
