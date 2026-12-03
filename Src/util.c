@@ -1571,12 +1571,14 @@ void saveConfig() {
 
 extern volatile uint32_t focCount;    // Incremented by the FOC interrupt
 static uint32_t focCountLastFeed = 0;
+static uint8_t  watchdogStarted  = 0;
 
 // Start the independent watchdog. Once started it cannot be stopped, only reset by the MCU reset.
 void watchdogInit(void) {
 #ifdef WATCHDOG_ENABLE
   DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;  // Pause the watchdog while a debugger halts the MCU
-  IWDG->KR  = 0xCCCC;                     // Start the watchdog
+  IWDG->KR  = 0xCCCC;                     // Start the watchdog (this also starts its LSI clock)
+  watchdogStarted = 1;
   watchdogSetTimeout(0, WATCHDOG_RELOAD); // LSI / 4
 #endif
 }
@@ -1584,6 +1586,7 @@ void watchdogInit(void) {
 // Change the watchdog timeout: prescaler value for IWDG->PR (0 = LSI/4 ... 6 = LSI/256), reload 0..4095.
 void watchdogSetTimeout(uint8_t prescaler, uint16_t reload) {
 #ifdef WATCHDOG_ENABLE
+  if (!watchdogStarted) return;           // Before watchdogInit() the LSI is off: SR would never clear
   IWDG->KR  = 0x5555;                     // Unlock PR and RLR
   IWDG->PR  = prescaler;
   IWDG->RLR = reload;
@@ -1610,7 +1613,9 @@ void watchdogFlashStart(void) {
 }
 
 void watchdogFlashEnd(void) {
+#ifdef WATCHDOG_ENABLE
   watchdogSetTimeout(0, WATCHDOG_RELOAD); // Back to the normal timeout
+#endif
 }
 
 #ifdef WATCHDOG_ENABLE
@@ -1709,7 +1714,7 @@ void poweroffPressCheck(void) {
   #else
     if (onoffpressed()) {
       enable = 0;                                             // disable motors
-      while (onoffpressed()) {}    // wait until button is released
+      while (onoffpressed()) { watchdogFeed(); }   // wait until button is released
       poweroff();                                             // release power-latch
     }
   #endif

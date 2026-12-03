@@ -81,6 +81,7 @@
 // ############################### WATCHDOG ######################################
 // The independent watchdog (IWDG) resets the MCU when the main loop stops, or when the FOC interrupt stops
 // while the PWM outputs are on (the motors would keep the last duty cycle without control).
+// Blocking transfers longer than the timeout (stuck I2C bus with Nunchuk or LCD: 100 ms HAL timeout) also reset the MCU.
 #define WATCHDOG_ENABLE                     // [-] Comment out to disable the watchdog
 #define WATCHDOG_RELOAD         750         // [-] Timeout in LSI/4 ticks. LSI is about 40 kHz (30 to 60 kHz on STM32F103, check your MCU datasheet): 750 = 75 ms (50 to 100 ms)
 // ########################### END OF WATCHDOG ###################################
