@@ -546,7 +546,7 @@ void MX_TIM1_Init(void) {
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_3);
   
   __HAL_TIM_ENABLE_IT(&htim_right, TIM_IT_UPDATE);
-  HAL_NVIC_SetPriority(TIM1_UP_IRQn, 0, 0);
+  HAL_NVIC_SetPriority(TIM1_UP_IRQn, 1, 0);  // Buzzer and regular ADC start: must not preempt the FOC interrupt
   HAL_NVIC_EnableIRQ(TIM1_UP_IRQn);
 }
 
@@ -679,7 +679,7 @@ void MX_ADC1_Init(void) {
   DMA1_Channel1->CCR |= DMA_CCR_EN;
 
   HAL_ADCEx_InjectedStart_IT(&hadc1);
-  HAL_NVIC_SetPriority(ADC1_2_IRQn, 1, 0);
+  HAL_NVIC_SetPriority(ADC1_2_IRQn, 0, 0);   // FOC interrupt: the only peripheral interrupt at preemption priority 0
   HAL_NVIC_EnableIRQ(ADC1_2_IRQn);
 }
 
