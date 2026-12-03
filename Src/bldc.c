@@ -575,9 +575,7 @@ void calibration(motor_t *motor){
       motor->state = 10; // Next State
       break;
     case 4:
-      // TEST 4 - hall autodetect. Runs in sinusoidal: with an imposed angle the rotor lags it, FOC sees a d-axis current
-      // and its d-axis current controller raises the voltage far above TEST_PWM (phase duty cycles 60-85 % apart, DC
-      // current 4-8 A measured on a GD32F103 at 26 V; the rotor no longer follows and the hall table comes out wrong)
+      // TEST 4 - hall autodetect
       motor->test  = 4;
       motor->rtU->b_motEna = motor->rtP->b_angleMeasEna = 1;
       motor->rtU->z_ctrlModReq = VLT_MODE;
@@ -585,8 +583,6 @@ void calibration(motor_t *motor){
            
       switch (motor->substate){
         case 0:
-          motor->ctrlTypSaved = motor->rtP->z_ctrlTypSel;
-          motor->rtP->z_ctrlTypSel = SIN_CTRL;
           for (int i = 0; i < 8; i++) motor->hallTableOld[i] = motor->rtP->vec_hallToPos_Value[i];
           motor->autodetect_dir = 1;
           // Reinit HalltoAngle table
@@ -674,7 +670,6 @@ void calibration(motor_t *motor){
           
           if (motor->calib[motor->test].count++ == WAIT ) {
             motor->rtP->b_angleMeasEna = 0;
-            motor->rtP->z_ctrlTypSel = motor->ctrlTypSaved;
             motor->substate = 0;
             motor->state++;
           }

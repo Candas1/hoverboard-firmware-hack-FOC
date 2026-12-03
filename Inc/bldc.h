@@ -72,7 +72,6 @@ typedef struct
   uint8_t hallC_ok;
   uint8_t hallTableOk;     // Autodetected table valid: hall states 1-6 give the positions 0-5, each once
   int8_t  hallTableOld[8]; // Table before the autodetect, put back if the new one is not valid
-  uint8_t ctrlTypSaved;   // Control type before the hall autodetect (test 4 runs in sinusoidal)
   uint8_t enable;
   uint16_t breakCount;    // Number of hardware break events (BKIN low: overcurrent)
   // Execution time in CPU cycles (DWT counter), read by SWD
