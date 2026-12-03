@@ -682,12 +682,41 @@ int main(void) {
 
 
 // ===========================================================
+/** GD32F103 detection, values measured on a GD32F103RCT6 (Candas1/simplefoc-work#58):
+ *  - CPUID 0x412FC231: Cortex-M3 r2p1 (STM32F103: r1p1, 0x411FC231)
+ *  - JEP106 manufacturer code of the CoreSight ROM table: 0x51 with 7 continuation codes (not ST)
+ */
+#define GD32F103_CPUID        0x412FC231
+#define GD32F103_JEP106_ID    0x51
+#define GD32F103_JEP106_CONT  7
+static int isGD32F103(void) {
+  uint32_t pid1   = *(volatile uint32_t *)0xE00FFFE4;   // ROM table peripheral ID registers
+  uint32_t pid2   = *(volatile uint32_t *)0xE00FFFE8;
+  uint32_t pid4   = *(volatile uint32_t *)0xE00FFFD0;
+  uint32_t jep106 = ((pid2 & 0x7) << 4) | ((pid1 >> 4) & 0xF);
+  return SCB->CPUID == GD32F103_CPUID && jep106 == GD32F103_JEP106_ID && (pid4 & 0xF) == GD32F103_JEP106_CONT;
+}
+
 /** System Clock Configuration
+ *  No crystal: the PLL runs from HSI/2 = 4 MHz.
+ *  - STM32F103: x16 = 64 MHz.
+ *  - GD32F103 (with GD32_108MHZ): x27 = 108 MHz. The 5th multiplier bit (bit 27 of RCC_CFGR, PLLMF[4]) is unknown to the
+ *    STM32 HAL: x27 is written as bit 27 + RCC_PLL_MUL12. The HAL then computes 48 MHz, so SystemCoreClock is set by hand
+ *    afterwards. Nothing may call SystemCoreClockUpdate() or HAL_RCC_GetSysClockFreq() later.
 */
+#define GD32_RCC_CFGR_PLLMF4  (1UL << 27)
 void SystemClock_Config(void) {
   RCC_OscInitTypeDef RCC_OscInitStruct;
   RCC_ClkInitTypeDef RCC_ClkInitStruct;
   RCC_PeriphCLKInitTypeDef PeriphClkInit;
+  int clock108MHz = 0;
+
+  #ifdef GD32_108MHZ
+  if (isGD32F103()) {
+    RCC->CFGR |= GD32_RCC_CFGR_PLLMF4;                           // The PLL is off after reset: its multiplier can be changed
+    clock108MHz = (RCC->CFGR & GD32_RCC_CFGR_PLLMF4) != 0;       // Read back: stay at 64 MHz if the bit did not stick
+  }
+  #endif
 
   /**Initializes the CPU, AHB and APB busses clocks
     */
@@ -696,7 +725,7 @@ void SystemClock_Config(void) {
   RCC_OscInitStruct.HSICalibrationValue = 16;
   RCC_OscInitStruct.PLL.PLLState        = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource       = RCC_PLLSOURCE_HSI_DIV2;
-  RCC_OscInitStruct.PLL.PLLMUL          = RCC_PLL_MUL16;
+  RCC_OscInitStruct.PLL.PLLMUL          = clock108MHz ? RCC_PLL_MUL12 : RCC_PLL_MUL16;  // HAL only writes bits 21:18: bit 27 stays set
   HAL_RCC_OscConfig(&RCC_OscInitStruct);
 
   /**Initializes the CPU, AHB and APB busses clocks
@@ -704,14 +733,18 @@ void SystemClock_Config(void) {
   RCC_ClkInitStruct.ClockType           = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
   RCC_ClkInitStruct.SYSCLKSource        = RCC_SYSCLKSOURCE_PLLCLK;
   RCC_ClkInitStruct.AHBCLKDivider       = RCC_SYSCLK_DIV1;
-  RCC_ClkInitStruct.APB1CLKDivider      = RCC_HCLK_DIV2;
+  RCC_ClkInitStruct.APB1CLKDivider      = RCC_HCLK_DIV2;  // 32 MHz, or 54 MHz at 108 MHz (GD32F103 APB1 max 54 MHz)
   RCC_ClkInitStruct.APB2CLKDivider      = RCC_HCLK_DIV1;
 
   HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2);
 
   PeriphClkInit.PeriphClockSelection    = RCC_PERIPHCLK_ADC;
-  PeriphClkInit.AdcClockSelection       = RCC_ADCPCLK2_DIV6;  // 10.7 MHz (ADC clock max 14 MHz)
+  PeriphClkInit.AdcClockSelection       = clock108MHz ? RCC_ADCPCLK2_DIV8 : RCC_ADCPCLK2_DIV6;  // 13.5 or 10.7 MHz (ADC clock max 14 MHz)
   HAL_RCCEx_PeriphCLKConfig(&PeriphClkInit);
+
+  if (clock108MHz) {
+    SystemCoreClock = 108000000;   // HAL_RCC_ClockConfig() computed 48 MHz from the 4 multiplier bits it knows
+  }
 
   /**Configure the Systick interrupt time
     */

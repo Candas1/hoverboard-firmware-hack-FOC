@@ -152,6 +152,7 @@
 
 // Experimental
 #define PHASE_BALANCING 0 // Balance phase current, useful when mosfets with different RDSON are mixed
+#define GD32_108MHZ       // Run a GD32F103 at 108 MHz instead of 64 MHz (detected at start-up, an STM32F103 stays at 64 MHz). Comment out to keep 64 MHz
 
 // ############################## DEFAULT SETTINGS ############################
 // Default settings will be applied at the end of this config file if not set before
