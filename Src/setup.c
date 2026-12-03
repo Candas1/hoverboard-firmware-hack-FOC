@@ -392,6 +392,12 @@ void MX_GPIO_Init(void) {
   GPIO_InitStruct.Pin = CHARGER_PIN;
   HAL_GPIO_Init(CHARGER_PORT, &GPIO_InitStruct);
 
+  // Timer break inputs (active low). The pull-up keeps them inactive on boards where they are not wired.
+  GPIO_InitStruct.Pin = LEFT_TIM_BKIN_PIN;
+  HAL_GPIO_Init(LEFT_TIM_BKIN_PORT, &GPIO_InitStruct);
+  GPIO_InitStruct.Pin = RIGHT_TIM_BKIN_PIN;
+  HAL_GPIO_Init(RIGHT_TIM_BKIN_PORT, &GPIO_InitStruct);
+
   #if defined(SUPPORT_BUTTONS_LEFT) || defined(SUPPORT_BUTTONS_RIGHT)
   GPIO_InitStruct.Pin = BUTTON1_PIN;
   HAL_GPIO_Init(BUTTON1_PORT, &GPIO_InitStruct);
@@ -533,7 +539,7 @@ void MX_TIM1_Init(void) {
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_ENABLE;
   sBreakDeadTimeConfig.LockLevel        = TIM_LOCKLEVEL_OFF;
   sBreakDeadTimeConfig.DeadTime         = DEAD_TIME;
-  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // For AT32 type board's overcurrent trigger, shouldn't impact other boards
+  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // Hardware overcurrent: BKIN low turns the outputs off (pull-up when not wired)
   sBreakDeadTimeConfig.BreakPolarity    = TIM_BREAKPOLARITY_LOW;
   sBreakDeadTimeConfig.AutomaticOutput  = TIM_AUTOMATICOUTPUT_DISABLE;
   HAL_TIMEx_ConfigBreakDeadTime(&htim_right, &sBreakDeadTimeConfig);
@@ -600,7 +606,7 @@ void MX_TIM8_Init(void) {
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_ENABLE;
   sBreakDeadTimeConfig.LockLevel        = TIM_LOCKLEVEL_OFF;
   sBreakDeadTimeConfig.DeadTime         = DEAD_TIME;
-  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // For AT32 type board's overcurrent trigger, shouldn't impact other boards
+  sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // Hardware overcurrent: BKIN low turns the outputs off (pull-up when not wired)
   sBreakDeadTimeConfig.BreakPolarity    = TIM_BREAKPOLARITY_LOW;
   sBreakDeadTimeConfig.AutomaticOutput  = TIM_AUTOMATICOUTPUT_DISABLE;
   HAL_TIMEx_ConfigBreakDeadTime(&htim_left, &sBreakDeadTimeConfig);

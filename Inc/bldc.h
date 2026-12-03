@@ -59,6 +59,7 @@ typedef struct
   uint8_t hallB_ok;
   uint8_t hallC_ok;
   uint8_t enable;
+  uint16_t breakCount;    // Number of hardware break events (BKIN low: overcurrent)
   // Timer/PWM
   TIM_HandleTypeDef *htim;
   int16_t duty[3];

@@ -96,6 +96,8 @@
 #define LEFT_TIM_WH_PORT GPIOC
 #define LEFT_TIM_WL_PIN GPIO_PIN_1
 #define LEFT_TIM_WL_PORT GPIOB
+#define LEFT_TIM_BKIN_PIN GPIO_PIN_6    // TIM8_BKIN, pulled low by the overcurrent transistor of the left DC shunt
+#define LEFT_TIM_BKIN_PORT GPIOA
 
 #define RIGHT_TIM TIM1
 #define RIGHT_TIM_U CCR1
@@ -113,6 +115,8 @@
 #define RIGHT_TIM_WH_PORT GPIOA
 #define RIGHT_TIM_WL_PIN GPIO_PIN_15
 #define RIGHT_TIM_WL_PORT GPIOB
+#define RIGHT_TIM_BKIN_PIN GPIO_PIN_12  // TIM1_BKIN, pulled low by the overcurrent transistor of the right DC shunt
+#define RIGHT_TIM_BKIN_PORT GPIOB
 
 
 #define LEFT_DC_CUR_PIN GPIO_PIN_0

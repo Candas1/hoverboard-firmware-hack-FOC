@@ -264,6 +264,13 @@ void runBuzzer(void){
 void runMotor(motor_t *motor){
   // ############################### MOTOR CONTROL ###############################
 
+  // Count hardware break events (BKIN low: overcurrent). The timer turned the outputs off (MOE),
+  // AOE turns them on again at the next update event once BKIN is high again.
+  if (motor->htim->Instance->SR & TIM_SR_BIF) {
+    motor->htim->Instance->SR = ~TIM_SR_BIF;   // Write 0 to clear BIF only
+    motor->breakCount++;
+  }
+
   // Works because all the halls from same motor are on the same GPIO port, so we can read whole port state in one go
   uint32_t tmp_IDR = (motor->hall_port)->IDR;
 
