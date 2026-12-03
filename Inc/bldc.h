@@ -38,6 +38,8 @@ typedef struct
   int8_t   phasecheck;
 }calib_t;
 
+#define TEST_DONE 7   // motor_t.test once the self tests are over: the model drives the PWM, diagnostics on
+
 typedef struct
 {
   uint8_t num;

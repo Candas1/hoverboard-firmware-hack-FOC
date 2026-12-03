@@ -300,7 +300,7 @@ void runMotor(motor_t *motor){
 
   /* Set motor inputs here */
   motor->rtU->b_motEna     = enableFin && motor->enable;
-  motor->rtP->b_diagEna    = motor->test < 7 ? 0 : motor->enable; // Diag off during checks
+  motor->rtP->b_diagEna    = motor->test == TEST_DONE ? (DIAG_ENA && motor->enable) : 0; // Diag off during the self tests
   motor->rtU->z_ctrlModReq = ctrlModReq;
   motor->rtU->r_inpTgt     = motor->num == 0 ? pwml : pwmr;
   motor->rtU->b_hallA      = !(motor->hallA_port->IDR & motor->hallA_pin);
@@ -473,7 +473,7 @@ void printCalibration(motor_t *motor){
   printf("+-------+-----+------+------+-----+-----+\r\n");
   printf("|-------|DCCUR|PHA-AB|PHA-BC|DCCUR|PHASE|\r\n");
   printf("+-------+-----+------+------+-----+-----+\r\n");
-  for(int i=0;i<(motor->test);i++){
+  for(int i=0;i<4;i++){   // Offsets and the 3 phase tests (printed later by the main loop: motor->test may have changed)
     switch (i){
       case 0:
         printf("|Offsets");
@@ -656,6 +656,7 @@ void calibration(motor_t *motor){
         motor->rtY->z_errCode = 2;
       }
 
+      motor->test = TEST_DONE;
       motor->state++; // Next State
       break;
     case 7:
