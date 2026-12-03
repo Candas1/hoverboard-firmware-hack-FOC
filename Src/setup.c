@@ -587,7 +587,7 @@ void MX_TIM8_Init(void) {
 
   // Start counting >0 to effectively offset timers by the time it takes for one ADC conversion to complete.
   // This method allows that the Phase currents ADC measurements are properly aligned with LOW-FET ON region for both motors
-  LEFT_TIM->CNT 		     = htim_left.Init.Period; //ADC_TOTAL_CONV_TIME
+  LEFT_TIM->CNT 		     = htim_left.Init.Period;
 
   sConfigOC.OCMode       = TIM_OCMODE_PWM1;
   sConfigOC.OCPolarity   = TIM_OCPOLARITY_HIGH;
