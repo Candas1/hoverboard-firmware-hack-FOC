@@ -367,7 +367,11 @@ static uint32_t breakAoeLeft;      // AOE bits saved when the break started (AOE
 static uint32_t breakAoeRight;
 
 void checkBreak(void){
-  uint8_t now = ((LEFT_TIM->SR & TIM_SR_BIF) ? 1 : 0) | ((RIGHT_TIM->SR & TIM_SR_BIF) ? 2 : 0);
+  // A break is active if its flag is set (catches short pulses) or if BKIN is still low
+  // (on GD32F103 the flag can be cleared while BKIN is still low).
+  uint8_t left  = (LEFT_TIM->SR  & TIM_SR_BIF) || !(LEFT_TIM_BKIN_PORT->IDR  & LEFT_TIM_BKIN_PIN);
+  uint8_t right = (RIGHT_TIM->SR & TIM_SR_BIF) || !(RIGHT_TIM_BKIN_PORT->IDR & RIGHT_TIM_BKIN_PIN);
+  uint8_t now   = left | (right << 1);
 
   if (now == 0) {
     if (breakActive && enable) {   // Both inputs released: the outputs come back at the next update event
@@ -388,7 +392,7 @@ void checkBreak(void){
 
   LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
   RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
-  LEFT_TIM->SR  = ~TIM_SR_BIF;     // Write 0 to clear BIF only. It stays set while BKIN is still low
+  LEFT_TIM->SR  = ~TIM_SR_BIF;     // Write 0 to clear BIF only
   RIGHT_TIM->SR = ~TIM_SR_BIF;
 }
 
