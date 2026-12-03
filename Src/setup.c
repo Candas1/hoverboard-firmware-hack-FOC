@@ -408,11 +408,13 @@ void MX_GPIO_Init(void) {
   #endif
   
 
+  // Variant 0 reads the power button with the ADC (adc_buffer.onoff): analog input. GPIO_MODE_ANALOG used to be
+  // written to Pull instead of Mode, which left an input with an internal pull: about 1900-2200 read whatever the
+  // button (GD32F103), above the 200 "pressed" threshold. Analog: about 20 released, 1500-1700 pressed.
   #if BOARD_VARIANT == 0
-  GPIO_InitStruct.Pull = GPIO_MODE_ANALOG;
-  #else
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   #endif
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
 
   GPIO_InitStruct.Pin = BUTTON_PIN;
   HAL_GPIO_Init(BUTTON_PORT, &GPIO_InitStruct);
