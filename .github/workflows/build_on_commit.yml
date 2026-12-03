@@ -7,35 +7,37 @@ on:
     branches: [ '*' ]
 
 jobs:
-  build:
-
+  make:
     runs-on: ubuntu-latest
-
     steps:
-    # Get required packages
     - uses: actions/checkout@v4
     - uses: carlosperate/arm-none-eabi-gcc-action@v1
       with:
         release: '9-2019-q4'
-
-    # Build with make
     - name: make
-      env: 
+      env:
         VARIANT: VARIANT_ADC
       run: make
 
-    # Build with Platformio
+  platformio:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false   # Build every variant, even when one fails
+      matrix:
+        env: [ VARIANT_ADC, VARIANT_USART, VARIANT_NUNCHUK, VARIANT_PPM, VARIANT_PWM,
+               VARIANT_IBUS, VARIANT_HOVERCAR, VARIANT_HOVERBOARD, VARIANT_TRANSPOTTER, VARIANT_SKATEBOARD ]
+    steps:
+    - uses: actions/checkout@v4
     - name: PlatformIO Install
       run: |
         python -m pip install --upgrade pip
         pip install --upgrade platformio
     - name: PlatformIO Run
-      run: pio run
+      run: pio run -e ${{ matrix.env }}
 
     - name: 'Upload Build Artifact'
       uses: actions/upload-artifact@v4
       with:
-        path: ${{github.workspace}}/.pio/build/**
-        name: ${{github.event.repository.name}}_build_${{github.run_number}}
+        path: ${{github.workspace}}/.pio/build/${{ matrix.env }}/firmware.*
+        name: ${{github.event.repository.name}}_${{ matrix.env }}_${{github.run_number}}
         retention-days: 5
-
