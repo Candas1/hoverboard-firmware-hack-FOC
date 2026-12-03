@@ -140,6 +140,8 @@ void TIM1_UP_IRQHandler(){
   // This runs once per TIM1 cycles because of the repetition counter
 
   WRITE_REG(TIM1->SR, ~(TIM_SR_UIF));
+  // Check the hardware break here: the FOC interrupt stops while a timer is in break
+  checkBreak();
   // Run buzzer here as CC4 and ADC interrupts stop when timer output is disabled
   runBuzzer();
 
@@ -264,13 +266,6 @@ void runBuzzer(void){
 void runMotor(motor_t *motor){
   // ############################### MOTOR CONTROL ###############################
 
-  // Count hardware break events (BKIN low: overcurrent). The timer turned the outputs off (MOE),
-  // AOE turns them on again at the next update event once BKIN is high again.
-  if (motor->htim->Instance->SR & TIM_SR_BIF) {
-    motor->htim->Instance->SR = ~TIM_SR_BIF;   // Write 0 to clear BIF only
-    motor->breakCount++;
-  }
-
   // Works because all the halls from same motor are on the same GPIO port, so we can read whole port state in one go
   uint32_t tmp_IDR = (motor->hall_port)->IDR;
 
@@ -361,6 +356,40 @@ void enableMotors(uint8_t silent){
   #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
   printf("-- Motors enabled --\r\n");
   #endif
+}
+
+// Hardware break (BKIN low: overcurrent on a DC shunt). The timer in break turns its own outputs off (MOE),
+// but then the FOC interrupt stops for both motors, and the other bridge would keep its last duty cycle.
+// So both bridges are turned off until both break inputs are released, then AOE turns them on again.
+// Called at 16 kHz from the TIM1 update interrupt, which keeps running during a break.
+static uint8_t  breakActive = 0;   // bit 0: left break, bit 1: right break (as read at the last call)
+static uint32_t breakAoeLeft;      // AOE bits saved when the break started (AOE is set only when the motors are enabled)
+static uint32_t breakAoeRight;
+
+void checkBreak(void){
+  uint8_t now = ((LEFT_TIM->SR & TIM_SR_BIF) ? 1 : 0) | ((RIGHT_TIM->SR & TIM_SR_BIF) ? 2 : 0);
+
+  if (now == 0) {
+    if (breakActive && enable) {   // Both inputs released: the outputs come back at the next update event
+      LEFT_TIM->BDTR  |= breakAoeLeft;
+      RIGHT_TIM->BDTR |= breakAoeRight;
+    }
+    breakActive = 0;
+    return;
+  }
+
+  if (breakActive == 0) {          // New break: save AOE before clearing it
+    breakAoeLeft  = LEFT_TIM->BDTR  & TIM_BDTR_AOE;
+    breakAoeRight = RIGHT_TIM->BDTR & TIM_BDTR_AOE;
+  }
+  if ((now & 1) && !(breakActive & 1)) motorL.breakCount++;
+  if ((now & 2) && !(breakActive & 2)) motorR.breakCount++;
+  breakActive = now;
+
+  LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+  RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+  LEFT_TIM->SR  = ~TIM_SR_BIF;     // Write 0 to clear BIF only. It stays set while BKIN is still low
+  RIGHT_TIM->SR = ~TIM_SR_BIF;
 }
 
 // Turn off the PWM outputs of both motors, without relying on the motor state in RAM.
