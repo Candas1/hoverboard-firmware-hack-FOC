@@ -658,10 +658,7 @@ void MX_ADC1_Init(void) {
   multimode.Mode = ADC_DUALMODE_REGSIMULT_INJECSIMULT; //ADC_DUALMODE_REGSIMULT;
   HAL_ADCEx_MultiModeConfigChannel(&hadc1, &multimode);
 
-  // Ranks 1-2 (Vbat, power button, PA2/PA3 inputs) are high impedance dividers: 1.5 cycles is too short and the
-  // reading follows the previous channel (button read about 2230 = "pressed" on a GD32F103). The same sampling
-  // time is used on ADC1 and ADC2 (regular simultaneous mode). 7.5 cycles was enough on the bench, 13.5 for margin
-  sConfig.SamplingTime = ADC_SAMPLETIME_13CYCLES_5;
+  sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;
   sConfig.Channel = ADC_CHANNEL_VBAT;  // pc2 vbat
   sConfig.Rank    = 1;
   HAL_ADC_ConfigChannel(&hadc1, &sConfig);
@@ -722,7 +719,7 @@ void MX_ADC2_Init(void) {
 
   __HAL_AFIO_REMAP_ADC2_ETRGINJ_ENABLE();
 
-  sConfig.SamplingTime = ADC_SAMPLETIME_13CYCLES_5;  // same as ADC1 ranks 1-2
+  sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;
   sConfig.Channel = ADC_CHANNEL_BUTTON;  // pa1 button on/off
   sConfig.Rank    = 1;
   HAL_ADC_ConfigChannel(&hadc2, &sConfig);
