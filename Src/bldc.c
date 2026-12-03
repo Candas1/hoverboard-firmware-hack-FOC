@@ -149,21 +149,32 @@ void TIM1_UP_IRQHandler(){
   SET_BIT(ADC1->CR2, (ADC_CR2_SWSTART | ADC_CR2_EXTTRIG));
 }
 
-volatile uint32_t focCount = 0;  // Number of FOC interrupts, checked by the watchdog
+volatile uint32_t focCount = 0;        // Number of FOC interrupts, checked by the watchdog
+volatile uint32_t adcOverrunCount = 0; // Number of conversions that ended while the FOC was still running
 
 void ADC1_2_IRQHandler(void){
-  GPIOA->BSRR = GPIO_BSRR_BS2; // Output high
+  uint32_t start = DWT->CYCCNT;
   __disable_irq();
   focCount++;
+  // Clear the flags first, so that a conversion ending during the FOC calculation can be seen at the end
+  __HAL_ADC_CLEAR_FLAG(&hadc1, (ADC_FLAG_JSTRT | ADC_FLAG_JEOC));
+
   // Reconfigure ADC triggers and channels to sample the alternate motor
   switchADC();
 
   // Run FOC calculation and update PWM
   runFOC();
 
+  // The next conversion already ended: the FOC calculation took too long and that conversion is lost
+  if (READ_BIT(ADC1->SR, ADC_SR_JEOC)) {
+    adcOverrunCount++;
+  }
   __HAL_ADC_CLEAR_FLAG(&hadc1, (ADC_FLAG_JSTRT | ADC_FLAG_JEOC));
   __enable_irq();
-  GPIOA->BRR = GPIO_BRR_BR2; // Output low
+
+  motor_t *motor = (motorN == 0) ? &motorL : &motorR;
+  motor->focCycles = DWT->CYCCNT - start;
+  if (motor->focCycles > motor->focCyclesMax) motor->focCyclesMax = motor->focCycles;
 }
 
 void switchADC(void){
@@ -296,11 +307,14 @@ void runMotor(motor_t *motor){
   calibration(motor);
   
   /* Step the controller */
+  uint32_t start = DWT->CYCCNT;
   if (motor->num == 0){
     BLDC_controller_step(rtM_Left);
   }else{
     BLDC_controller_step(rtM_Right);
   }
+  motor->stepCycles = DWT->CYCCNT - start;
+  if (motor->stepCycles > motor->stepCyclesMax) motor->stepCyclesMax = motor->stepCycles;
   
   if (motor->test> 3){
     motor->duty[0] = motor->rtY->DC_phaA;

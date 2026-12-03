@@ -60,6 +60,11 @@ typedef struct
   uint8_t hallC_ok;
   uint8_t enable;
   uint16_t breakCount;    // Number of hardware break events (BKIN low: overcurrent)
+  // Execution time in CPU cycles (DWT counter), read by SWD
+  uint32_t focCycles;     // Last FOC interrupt for this motor
+  uint32_t focCyclesMax;  // Longest FOC interrupt for this motor since boot
+  uint32_t stepCycles;    // Last BLDC_controller_step()
+  uint32_t stepCyclesMax; // Longest BLDC_controller_step() since boot
   // Timer/PWM
   TIM_HandleTypeDef *htim;
   int16_t duty[3];
