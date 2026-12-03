@@ -180,42 +180,23 @@ void ADC1_2_IRQHandler(void){
   if (motor->focCycles > motor->focCyclesMax) motor->focCyclesMax = motor->focCycles;
 }
 
+// Points the injected ADC conversions (channels and trigger) to the other motor. One read-modify-write of CR2 per ADC
+// turns its trigger off and selects the new source, a second one turns the trigger on again.
+static void switchADCTo(ADC_TypeDef *adc, uint32_t channels, uint32_t trigger){
+  adc->CR2  = (adc->CR2 & ~(ADC_CR2_JEXTTRIG | ADC_CR2_JEXTSEL)) | trigger;
+  adc->JSQR = channels;
+  adc->CR2 |= ADC_CR2_JEXTTRIG;
+}
+
 void switchADC(void){
-  // Disable External Trigger for Injected ADC 
-  CLEAR_BIT(ADC1->CR2, ADC_CR2_JEXTTRIG);
-  CLEAR_BIT(ADC2->CR2, ADC_CR2_JEXTTRIG);
-  CLEAR_BIT(ADC3->CR2, ADC_CR2_JEXTTRIG);
-
-  // Setup the new External triggers for injected ADC
+  // The trigger in use tells which motor was just measured
   motorN = (READ_BIT(ADC1->CR2, ADC_CR2_JEXTSEL) == ADC1_2_3_EXTERNALTRIGINJEC_T1_CC4);
-  if (motorN == 1){
-    if (motorL.enable){
-      // Set ADC injected channels for Left Motor
-      ADC1->JSQR = motorL.i_phaAB_ch;
-      ADC2->JSQR = motorL.i_phaBC_ch;
-      ADC3->JSQR = motorL.i_DCLink_ch;
-      // Set ADC triggers for Left Motor (TIM8-CC4)
-      MODIFY_REG(ADC1->CR2,ADC_CR2_JEXTSEL,motorL.ADC1_trigger);
-      MODIFY_REG(ADC2->CR2,ADC_CR2_JEXTSEL,motorL.ADC2_trigger);
-      MODIFY_REG(ADC3->CR2,ADC_CR2_JEXTSEL,motorL.ADC3_trigger);
-    }
-  }else{
-    if (motorR.enable){
-      // Set ADC injected channels for Right Motor
-      ADC1->JSQR = motorR.i_phaAB_ch;
-      ADC2->JSQR = motorR.i_phaBC_ch;
-      ADC3->JSQR = motorR.i_DCLink_ch;
-      // Set ADC triggers for Right Motor (TIM1-CC4)
-      MODIFY_REG(ADC1->CR2,ADC_CR2_JEXTSEL,motorR.ADC1_trigger);
-      MODIFY_REG(ADC2->CR2,ADC_CR2_JEXTSEL,motorR.ADC2_trigger);
-      MODIFY_REG(ADC3->CR2,ADC_CR2_JEXTSEL,motorR.ADC3_trigger);
-    }
-  }
+  motor_t *next = (motorN == 1) ? &motorL : &motorR;
+  if (!next->enable) return;   // Other motor disabled: keep measuring this one
 
-  // Enable External trigger for Injected ADC
-  SET_BIT(ADC1->CR2, ADC_CR2_JEXTTRIG);
-  SET_BIT(ADC2->CR2, ADC_CR2_JEXTTRIG);
-  SET_BIT(ADC3->CR2, ADC_CR2_JEXTTRIG);
+  switchADCTo(ADC1, next->i_phaAB_ch,  next->ADC1_trigger);
+  switchADCTo(ADC2, next->i_phaBC_ch,  next->ADC2_trigger);
+  switchADCTo(ADC3, next->i_DCLink_ch, next->ADC3_trigger);
 }
 
 void runFOC(void){
