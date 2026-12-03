@@ -119,6 +119,23 @@ motor_t motorR = {
 volatile uint8_T motorN;
 uint8_t phase_balancing = PHASE_BALANCING;
 
+#ifdef ENABLE_ODOMETRY
+int16_t odom_l = 0;
+int16_t odom_r = 0;
+
+static uint16_t wp_l_prev = 0;
+static uint16_t wp_r_prev = 0;
+
+static int16_t hallTickModulo(int16_t m, int16_t n) {
+  return (((m % n) + n) % n);
+}
+
+static int16_t hallTickDirection(int16_t prev, int16_t curr) {
+  static const uint16_t dir_lut[6] = {0, -1, -2, 0, 2, 1};
+  return dir_lut[hallTickModulo(prev - curr, 6)];
+}
+#endif
+
 void TIM1_UP_IRQHandler(){
   // This runs once per TIM1 cycles because of the repetition counter
 
@@ -223,6 +240,7 @@ void runFOC(void){
 void runBuzzer(void){
   // Create square wave for buzzer
   buzzerTimer++;
+#ifdef BUZZER_ENABLED
   if (buzzerFreq != 0 && (buzzerTimer / 5000) % (buzzerPattern + 1) == 0) {
     if (buzzerPrev == 0) {
       buzzerPrev = 1;
@@ -236,6 +254,7 @@ void runBuzzer(void){
   } else if (buzzerPrev) {
       buzzerState = buzzerPrev = 0;
   }
+#endif
   BUZZER_PORT->BSRR = (uint32_t)(buzzerState ? BUZZER_PIN : BUZZER_PIN << 16U);
 }
 
@@ -295,6 +314,19 @@ void runMotor(motor_t *motor){
   motor->htim->Instance->CCR2  = motor->duty[1];
   motor->htim->Instance->CCR3  = motor->duty[2];
   motor->htim->Instance->CCR4  = motor->samplingPoint;
+
+#ifdef ENABLE_ODOMETRY
+  // Hall sensor tick counter (uses this motor's hall table, which the autodetect test can rewrite)
+  uint8_t encoding = (uint8_t)((motor->rtU->b_hallA << 2) + (motor->rtU->b_hallB << 1) + motor->rtU->b_hallC);
+  int wheel_pos = motor->rtP->vec_hallToPos_Value[encoding];
+  if (motor->num == 0) {
+    odom_l = hallTickModulo(odom_l + hallTickDirection(wp_l_prev, wheel_pos), 9000);
+    wp_l_prev = wheel_pos;
+  } else {
+    odom_r = hallTickModulo(odom_r - hallTickDirection(wp_r_prev, wheel_pos), 9000);
+    wp_r_prev = wheel_pos;
+  }
+#endif
 
   // =================================================================
 }
