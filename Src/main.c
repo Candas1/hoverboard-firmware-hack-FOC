@@ -220,6 +220,7 @@ int main(void) {
   DWT->CYCCNT = 0;
   DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
+  pwmTimingInit();    // PWM period, dead time and current sampling point from the clock
   BLDC_Init();        // BLDC Controller Init. 
   MX_ADC1_Init();
   MX_ADC2_Init();

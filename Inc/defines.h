@@ -28,10 +28,10 @@
 
 
 // ############################### DO-NOT-TOUCH SETTINGS ###############################
-#define MCU_FREQ         64000000     // MCU frequency
 #define PWM_FREQ            16000     // PWM frequency in Hz / is also used for buzzer
-#define PWM_PER MCU_FREQ/2/PWM_FREQ   // PWM Period
-#define DEAD_TIME              48     // PWM deadtime
+#define PWM_PER_64MHZ        2000     // PWM period at 64 MHz (64 MHz / 2 / PWM_FREQ). The model outputs (-1000..1000) and the timer values written
+                                      // in ticks at 64 MHz are converted to the real period with pwmTicks() (bldc.c)
+#define DEAD_TIME_NS          750     // PWM deadtime in ns (48 ticks at 64 MHz). Must stay below 128 ticks (1.18 us at 108 MHz)
 #ifdef VARIANT_TRANSPOTTER
   #define DELAY_IN_MAIN_LOOP    2
 #else

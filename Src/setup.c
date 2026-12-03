@@ -512,7 +512,7 @@ void MX_TIM1_Init(void) {
   htim_right.Instance               = RIGHT_TIM;
   htim_right.Init.Prescaler         = 0;
   htim_right.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED3;
-  htim_right.Init.Period            = PWM_PER;
+  htim_right.Init.Period            = pwmPeriod;
   htim_right.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
   htim_right.Init.RepetitionCounter = 1;
   htim_right.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -528,7 +528,7 @@ void MX_TIM1_Init(void) {
   sConfigOC.OCFastMode   = TIM_OCFAST_DISABLE;
   sConfigOC.OCIdleState  = TIM_OCIDLESTATE_RESET;
   sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_SET;
-  sConfigOC.Pulse  = PWM_PER - 50;
+  sConfigOC.Pulse  = pwmPeriod - pwmTicks(50);
   HAL_TIM_PWM_ConfigChannel(&htim_right, &sConfigOC, TIM_CHANNEL_4);
   HAL_TIM_PWM_Start(&htim_right, TIM_CHANNEL_4);
   
@@ -540,7 +540,7 @@ void MX_TIM1_Init(void) {
   sBreakDeadTimeConfig.OffStateRunMode  = TIM_OSSR_ENABLE;
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_ENABLE;
   sBreakDeadTimeConfig.LockLevel        = TIM_LOCKLEVEL_OFF;
-  sBreakDeadTimeConfig.DeadTime         = DEAD_TIME;
+  sBreakDeadTimeConfig.DeadTime         = deadTimeTicks();
   sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // Hardware overcurrent: BKIN low turns the outputs off (pull-up when not wired)
   sBreakDeadTimeConfig.BreakPolarity    = TIM_BREAKPOLARITY_LOW;
   sBreakDeadTimeConfig.AutomaticOutput  = TIM_AUTOMATICOUTPUT_DISABLE;
@@ -571,7 +571,7 @@ void MX_TIM8_Init(void) {
   htim_left.Instance               = LEFT_TIM;
   htim_left.Init.Prescaler         = 0;
   htim_left.Init.CounterMode       = TIM_COUNTERMODE_CENTERALIGNED1;
-  htim_left.Init.Period            = PWM_PER;
+  htim_left.Init.Period            = pwmPeriod;
   htim_left.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
   htim_left.Init.RepetitionCounter = 0;
   htim_left.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -595,7 +595,7 @@ void MX_TIM8_Init(void) {
   sConfigOC.OCFastMode   = TIM_OCFAST_DISABLE;
   sConfigOC.OCIdleState  = TIM_OCIDLESTATE_RESET;
   sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_SET;
-  sConfigOC.Pulse  = PWM_PER - 50;
+  sConfigOC.Pulse  = pwmPeriod - pwmTicks(50);
   HAL_TIM_PWM_ConfigChannel(&htim_left, &sConfigOC, TIM_CHANNEL_4);
   HAL_TIM_PWM_Start(&htim_left, TIM_CHANNEL_4);
   
@@ -607,7 +607,7 @@ void MX_TIM8_Init(void) {
   sBreakDeadTimeConfig.OffStateRunMode  = TIM_OSSR_ENABLE;
   sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_ENABLE;
   sBreakDeadTimeConfig.LockLevel        = TIM_LOCKLEVEL_OFF;
-  sBreakDeadTimeConfig.DeadTime         = DEAD_TIME;
+  sBreakDeadTimeConfig.DeadTime         = deadTimeTicks();
   sBreakDeadTimeConfig.BreakState       = TIM_BREAK_ENABLE; // Hardware overcurrent: BKIN low turns the outputs off (pull-up when not wired)
   sBreakDeadTimeConfig.BreakPolarity    = TIM_BREAKPOLARITY_LOW;
   sBreakDeadTimeConfig.AutomaticOutput  = TIM_AUTOMATICOUTPUT_DISABLE;

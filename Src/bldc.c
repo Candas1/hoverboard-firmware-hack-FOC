@@ -63,9 +63,9 @@ uint8_t        enable       = 0;        // initially motors are disabled for SAF
 static uint8_t enableFin    = 0;
 
 // PWM
-static const uint16_t pwm_res  = PWM_PER; // = 2000
+uint16_t pwmPeriod;                       // PWM period in timer ticks (2000 at 64 MHz), set by pwmTimingInit()
 volatile int16_t pwm_margin;              /* This margin allows to have a window in the PWM signal for proper FOC Phase currents measurement */
-uint16_t midpoint = PWM_PER / 2;
+uint16_t midpoint;                        // 50 % duty cycle
 
 extern TIM_HandleTypeDef htim_left;
 extern TIM_HandleTypeDef htim_right;
@@ -91,8 +91,7 @@ motor_t motorL = {
                   //.rtM = &rtM_Left,
                   .rtY = &rtY_Left, 
                   .rtU = &rtU_Left, 
-                  .rtP = &rtP_Left,
-                  .samplingPoint = PWM_PER - 110
+                  .rtP = &rtP_Left
                   };
 motor_t motorR = {
                   .num = 1,
@@ -111,8 +110,7 @@ motor_t motorR = {
                   //.rtM = &rtM_Right,
                   .rtY = &rtY_Right,
                   .rtU = &rtU_Right,
-                  .rtP = &rtP_Right,
-                  .samplingPoint = PWM_PER - 110
+                  .rtP = &rtP_Right
                   };
 volatile uint8_T motorN;
 uint8_t phase_balancing = PHASE_BALANCING;
@@ -276,6 +274,24 @@ void runBuzzer(void){
   BUZZER_PORT->BSRR = (uint32_t)(buzzerState ? BUZZER_PIN : BUZZER_PIN << 16U);
 }
 
+// Converts a number of timer ticks at 64 MHz to the same duration at the real clock (the PWM frequency does not change)
+uint16_t pwmTicks(uint16_t ticksAt64MHz){
+  return (uint32_t)ticksAt64MHz * pwmPeriod / PWM_PER_64MHZ;
+}
+
+// PWM timing from the system clock: call after SystemClock_Config(), before the timers are set up
+void pwmTimingInit(void){
+  pwmPeriod = SystemCoreClock / 2 / PWM_FREQ;   // Center-aligned: the counter goes up and down in one PWM period
+  midpoint  = pwmPeriod / 2;
+  motorL.samplingPoint = pwmPeriod - pwmTicks(110);  // Phase currents measured 1.7 us after the top of the counter
+  motorR.samplingPoint = pwmPeriod - pwmTicks(110);
+}
+
+// Dead time register value (DTG < 128: one step = one timer tick)
+uint8_t deadTimeTicks(void){
+  return (uint32_t)DEAD_TIME_NS * (SystemCoreClock / 1000000) / 1000;
+}
+
 void runMotor(motor_t *motor){
   // ############################### MOTOR CONTROL ###############################
 
@@ -323,8 +339,10 @@ void runMotor(motor_t *motor){
     motor->duty[1] = motor->rtY->DC_phaB;
     motor->duty[2] = motor->rtY->DC_phaC;
     for(int i=0;i<3;i++){
+      // The model output is -1000..1000 for a 2000 tick period (64 MHz): scale it to the real period
+      motor->duty[i] = (int32_t)motor->duty[i] * pwmPeriod / PWM_PER_64MHZ;
       // Apply midpoint clamp and PWM Margin to allow current measurement for FOC
-      motor->duty[i] = (uint16_t)CLAMP(motor->duty[i] + midpoint, pwm_margin, pwm_res-pwm_margin);
+      motor->duty[i] = (uint16_t)CLAMP(motor->duty[i] + midpoint, pwm_margin, pwmPeriod-pwm_margin);
     }
   }
 
@@ -646,9 +664,9 @@ void calibration(motor_t *motor){
     case 11:
       // Increase pwm until reaching TEST_PWM for each Phase depending on test number
       pwm = MAP(motor->calib[motor->test].count,0, WAIT, 0, TEST_PWM);
-      motor->duty[0] = (motor->test == 1) ? pwm : 0;
-      motor->duty[1] = (motor->test == 2) ? pwm : 0;
-      motor->duty[2] = (motor->test == 3) ? pwm : 0;
+      motor->duty[0] = (motor->test == 1) ? pwmTicks(pwm) : 0;
+      motor->duty[1] = (motor->test == 2) ? pwmTicks(pwm) : 0;
+      motor->duty[2] = (motor->test == 3) ? pwmTicks(pwm) : 0;
       if (motor->calib[motor->test].count++ == WAIT - 1) motor->state++;
       break;  
     case 12:

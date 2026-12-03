@@ -90,6 +90,10 @@ typedef struct
 }motor_t;
 
 void TIM1_Update(void);
+extern uint16_t pwmPeriod;
+uint16_t pwmTicks(uint16_t ticksAt64MHz);
+void pwmTimingInit(void);
+uint8_t deadTimeTicks(void);
 void switchADC(void);
 void calibration(motor_t *motor);
 void runFOC(void);
