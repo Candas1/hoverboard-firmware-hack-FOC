@@ -552,6 +552,7 @@ void MX_TIM1_Init(void) {
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_1);
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_2);
   HAL_TIMEx_PWMN_Start(&htim_right, TIM_CHANNEL_3);
+  setBridgeOutputs(htim_right.Instance, 0);   // Bridge off until the motors are enabled (the FOC interrupt switches it)
   
   __HAL_TIM_ENABLE_IT(&htim_right, TIM_IT_UPDATE);
   HAL_NVIC_SetPriority(TIM1_UP_IRQn, 1, 0);  // Buzzer and regular ADC start: must not preempt the FOC interrupt
@@ -619,6 +620,7 @@ void MX_TIM8_Init(void) {
   HAL_TIMEx_PWMN_Start(&htim_left, TIM_CHANNEL_1);
   HAL_TIMEx_PWMN_Start(&htim_left, TIM_CHANNEL_2);
   HAL_TIMEx_PWMN_Start(&htim_left, TIM_CHANNEL_3);
+  setBridgeOutputs(htim_left.Instance, 0);   // Bridge off until the motors are enabled (the FOC interrupt switches it)
 
 }
 

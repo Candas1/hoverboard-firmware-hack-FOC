@@ -290,6 +290,18 @@ void pwmTimingInit(void){
   motorR.samplingPoint = pwmPeriod - pwmTicks(110);
 }
 
+// Bridge outputs of one timer (channels 1-3, high and low side). Off: both transistors of each phase off (OSSR = 1
+// drives them to their inactive level), the wheel turns freely. MOE and channel 4 stay on: channel 4 triggers the
+// current measurement, so the FOC interrupt keeps running (it stops when MOE is 0).
+#define BRIDGE_OUTPUTS (TIM_CCER_CC1E | TIM_CCER_CC1NE | TIM_CCER_CC2E | TIM_CCER_CC2NE | TIM_CCER_CC3E | TIM_CCER_CC3NE)
+void setBridgeOutputs(TIM_TypeDef *tim, uint8_t on){
+  if (on) {
+    tim->CCER |= BRIDGE_OUTPUTS;
+  } else {
+    tim->CCER &= ~BRIDGE_OUTPUTS;
+  }
+}
+
 // Dead time register value (DTG < 128: one step = one timer tick)
 uint8_t deadTimeTicks(void){
   return (uint32_t)DEAD_TIME_NS * (SystemCoreClock / 1000000) / 1000;
@@ -351,6 +363,13 @@ void runMotor(motor_t *motor){
   motor->htim->Instance->CCR2  = motor->duty[1];
   motor->htim->Instance->CCR3  = motor->duty[2];
   motor->htim->Instance->CCR4  = motor->samplingPoint;
+
+  // Bridge off while the motors are disabled (wheel free, as EFeru main), except during the requested tests 1-4.
+  // The offsets (test 0) are therefore measured with the bridge off: a turning wheel is not short-circuited.
+  uint8_t outputsOn = enable || IN_RANGE(motor->test, 1, 4);
+  if (outputsOn != ((motor->htim->Instance->CCER & BRIDGE_OUTPUTS) != 0)) {
+    setBridgeOutputs(motor->htim->Instance, outputsOn);
+  }
 
 #ifdef ENABLE_ODOMETRY
   // Hall sensor tick counter (uses this motor's hall table, which the autodetect test can rewrite)

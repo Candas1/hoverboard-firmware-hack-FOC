@@ -102,6 +102,7 @@ extern motor_t motorL;
 extern motor_t motorR;
 uint16_t pwmTicks(uint16_t ticksAt64MHz);
 void pwmTimingInit(void);
+void setBridgeOutputs(TIM_TypeDef *tim, uint8_t on);
 uint8_t deadTimeTicks(void);
 void switchADC(void);
 void calibration(motor_t *motor);
