@@ -335,7 +335,9 @@ void runMotor(motor_t *motor){
     motor->duty[2] = motor->rtY->DC_phaC;
     for(int i=0;i<3;i++){
       // The model output is -1000..1000 for a 2000 tick period (64 MHz): scale it to the real period
-      motor->duty[i] = (int32_t)motor->duty[i] * pwmPeriod / PWM_PER_64MHZ;
+      if (pwmPeriod != PWM_PER_64MHZ) {
+        motor->duty[i] = (int32_t)motor->duty[i] * pwmPeriod / PWM_PER_64MHZ;
+      }
       // Apply midpoint clamp and PWM Margin to allow current measurement for FOC
       motor->duty[i] = (uint16_t)CLAMP(motor->duty[i] + midpoint, pwm_margin, pwmPeriod-pwm_margin);
     }
