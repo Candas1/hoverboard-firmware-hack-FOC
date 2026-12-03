@@ -51,6 +51,13 @@ typedef struct
   volatile uint8_t printResults; // Self-test results ready: set by the FOC interrupt, printed and cleared by the main loop
   volatile uint8_t selfTestRequest; // Tests 1-4 requested: set by selfTestStart() (main loop), cleared by the FOC interrupt when they start
   volatile uint8_t selfTestDone;    // Tests 1-4 over: set by the FOC interrupt, cleared by selfTestSave() (main loop)
+  // Phase current offsets saved in flash, used when the start-up measurement is doubtful (wheel turning at a reset)
+  int32_t savedOffset[3];            // i_DCLink, i_phaAB, i_phaBC, in the current ADC channel order
+  uint8_t savedOffsetValid;
+  uint8_t savedOffsetUsed;           // The saved offsets replaced the measured ones at start-up
+  uint8_t hallStart;                 // Hall position at the start of the offset measurement
+  uint8_t hallMoved;                 // The hall position changed during the offset measurement
+  volatile uint8_t offsetSaveRequest; // Set by the FOC interrupt, cleared by offsetsSave() (main, before the loop)
   int8_t autodetect_dir;
   int16_t a_elecAngle;
   int32_T vec_hallToAngle_Value[2][8];

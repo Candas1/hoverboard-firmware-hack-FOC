@@ -288,6 +288,10 @@ int main(void) {
   #endif
 
   HAL_Delay(2000);
+  offsetsSave();                        // Offsets measured at start-up (test 0 is over by now), saved if needed
+  #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
+    if (motorL.savedOffsetUsed || motorR.savedOffsetUsed) printf("Offsets: saved values used (wheel turning at start-up?)\r\n");
+  #endif
 
   while(1) {
     watchdogFeed();

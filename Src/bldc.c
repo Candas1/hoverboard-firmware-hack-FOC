@@ -539,6 +539,27 @@ void printCalibration(motor_t *motor){
 #endif
 }
 
+// Offsets from test 0 compared with the saved ones (in ADC counts, about 48 counts per ampere on the DC current)
+#define OFFSET_DRIFT     10   // Measured offsets further than this from the saved ones (motor still): save them
+#define OFFSET_MAX_DIFF 100   // Further than this, or a hall moved: the measurement is doubtful, the saved offsets are used
+static void checkOffsets(motor_t *motor){
+  calib_t *c = &motor->calib[0];
+  if (!motor->savedOffsetValid) {
+    motor->offsetSaveRequest = !motor->hallMoved;     // First measurement with the motor still: save it
+    return;
+  }
+  int32_t diff = MAX(ABS(c->i_DCLink - motor->savedOffset[0]),
+                 MAX(ABS(c->i_phaAB  - motor->savedOffset[1]), ABS(c->i_phaBC - motor->savedOffset[2])));
+  if (motor->hallMoved || diff > OFFSET_MAX_DIFF) {
+    c->i_DCLink = motor->savedOffset[0];
+    c->i_phaAB  = motor->savedOffset[1];
+    c->i_phaBC  = motor->savedOffset[2];
+    motor->savedOffsetUsed = 1;
+  } else if (diff > OFFSET_DRIFT) {
+    motor->offsetSaveRequest = 1;                     // Slow drift (temperature, ageing): follow it
+  }
+}
+
 void calibration(motor_t *motor){
   #define SAMPLES   1000 // Number of samples for each test. Higher can overflow
   #define WAIT      1000 // Number of cycles to wait
@@ -692,6 +713,8 @@ void calibration(motor_t *motor){
     case 10:
       // Initialize counter
       motor->calib[motor->test].count = 0;
+      motor->hallStart = pos;
+      motor->hallMoved = 0;
       motor->state++; // Next State
       break;
     case 11:
@@ -714,6 +737,7 @@ void calibration(motor_t *motor){
       break;
     case 13:
       // Integrate ADC values
+      if (pos != motor->hallStart) motor->hallMoved = 1;   // The wheel turns: the offsets may be wrong (test 0)
       motor->calib[motor->test].i_phaAB  += motor->rtU->i_phaAB;
       motor->calib[motor->test].i_phaBC  += motor->rtU->i_phaBC;
       motor->calib[motor->test].i_DCLink += motor->rtU->i_DCLink;
@@ -761,6 +785,7 @@ void calibration(motor_t *motor){
       }else{
         if (motor->test == 0){
           // Only the offsets at start-up: the other tests run on request (wheels lifted), their results are saved to flash
+          checkOffsets(motor);
           motor->test = TEST_DONE;
         }else{
           // Autodetect

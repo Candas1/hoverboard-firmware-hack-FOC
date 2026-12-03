@@ -115,11 +115,14 @@ uint8_t  ctrlModReq    = CTRL_MOD_REQ;  // Final control mode request
 LCD_PCF8574_HandleTypeDef lcd;
 #endif
 
-// Self-test results in the emulated EEPROM, at the same place in all variants (indexes 19 to 26 of VirtAddVarTab).
-// Per motor (num 0 = left, 1 = right): key, hall table entries 0-3 and 4-7 (4 bits each), phase currents swapped
+// Self-test results in the emulated EEPROM, at the same place in all variants (indexes 19 to 34 of VirtAddVarTab).
+// Per motor (num 0 = left, 1 = right):
+// - + 0..3: key, hall table entries 0-3 and 4-7 (4 bits each), phase currents swapped
+// - + 4..7: offsets key (+ 1 if they were measured with the phase currents swapped), offsets DC, AB, BC
 #define EE_SELFTEST_ADDR(num)   (2000 + 10 * (num))
-#define EE_SELFTEST_ADDRESSES   2000, 2001, 2002, 2003, 2010, 2011, 2012, 2013
+#define EE_SELFTEST_ADDRESSES   2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017
 #define SELFTEST_WRITE_KEY      0x5E1F    // Change this key to ignore the saved self-test results
+#define OFFSETS_WRITE_KEY       0x0F50    // Change this key to ignore the saved offsets
 
 #ifdef VARIANT_TRANSPOTTER
 float    setDistance;
@@ -1686,7 +1689,29 @@ int8_t selfTestStart(void) {
   return 1;
 }
 
-// Saved self-test results, applied before the FOC interrupt starts (the phase current offsets are measured with them)
+// Saved hall table (4 bits per entry) and phase current order of one motor
+static void loadHallTable(motor_t *motor, uint16_t lo, uint16_t hi, uint16_t swapped) {
+  uint8_t table[8];
+  for (int i = 0; i < 4; i++) {
+    table[i]     = (lo >> (4 * i)) & 0xF;
+    table[i + 4] = (hi >> (4 * i)) & 0xF;
+  }
+  for (int i = 0; i < 8; i++) {
+    if (table[i] > 5) return;                         // Hall positions are 0 to 5: not a valid table
+  }
+  for (int i = 0; i < 8; i++) {
+    motor->rtP->vec_hallToPos_Value[i] = table[i];
+  }
+  if (swapped) {
+    uint32_t tmp_ch   = motor->i_phaAB_ch;
+    motor->i_phaAB_ch = motor->i_phaBC_ch;
+    motor->i_phaBC_ch = tmp_ch;
+    motor->phaseSwapped = 1;
+  }
+}
+
+// Saved self-test results and offsets, applied before the FOC interrupt starts (the phase current offsets are measured
+// with the saved phase order, then compared with the saved offsets)
 void selfTestLoad(void) {
   HAL_FLASH_Unlock();
   EE_Init();
@@ -1697,29 +1722,48 @@ void selfTestLoad(void) {
     EE_ReadVariable(EE_SELFTEST_ADDR(num) + 1, &lo);
     EE_ReadVariable(EE_SELFTEST_ADDR(num) + 2, &hi);
     EE_ReadVariable(EE_SELFTEST_ADDR(num) + 3, &swapped);
-    if (key != SELFTEST_WRITE_KEY) continue;          // Nothing saved: default hall table, phases not swapped
+    if (key == SELFTEST_WRITE_KEY) loadHallTable(motor, lo, hi, swapped);   // Else default hall table, phases not swapped
 
-    uint8_t table[8], valid = 1;
-    for (int i = 0; i < 4; i++) {
-      table[i]     = (lo >> (4 * i)) & 0xF;
-      table[i + 4] = (hi >> (4 * i)) & 0xF;
-    }
-    for (int i = 0; i < 8; i++) {
-      if (table[i] > 5) valid = 0;                    // Hall positions are 0 to 5
-    }
-    if (!valid) continue;
-
-    for (int i = 0; i < 8; i++) {
-      motor->rtP->vec_hallToPos_Value[i] = table[i];
-    }
-    if (swapped) {
-      uint32_t tmp_ch   = motor->i_phaAB_ch;
-      motor->i_phaAB_ch = motor->i_phaBC_ch;
-      motor->i_phaBC_ch = tmp_ch;
-      motor->phaseSwapped = 1;
+    uint16_t offsetKey = 0, offset[3] = {0, 0, 0};
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 4, &offsetKey);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 5, &offset[0]);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 6, &offset[1]);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 7, &offset[2]);
+    if ((offsetKey & ~1) == OFFSETS_WRITE_KEY) {
+      motor->savedOffset[0] = offset[0];
+      motor->savedOffset[1] = offset[1];
+      motor->savedOffset[2] = offset[2];
+      if ((offsetKey & 1) != motor->phaseSwapped) {   // Saved with the other phase order: swap them
+        motor->savedOffset[1] = offset[2];
+        motor->savedOffset[2] = offset[1];
+      }
+      motor->savedOffsetValid = 1;
     }
   }
   HAL_FLASH_Lock();
+}
+
+// Saves the offsets measured at start-up when checkOffsets() asks for it (first time, or slow drift).
+// Called once before the main loop: the offsets (test 0) are measured by then.
+void offsetsSave(void) {
+  if (!motorL.offsetSaveRequest && !motorR.offsetSaveRequest) return;
+
+  uint8_t wasEnabled = enable;
+  if (wasEnabled) disableMotors(1);   // A flash write stalls the CPU (and the FOC interrupt): PWM off first
+  watchdogFlashStart();
+  HAL_FLASH_Unlock();
+  for (int num = 0; num < 2; num++) {
+    motor_t *motor = (num == 0) ? &motorL : &motorR;
+    if (!motor->offsetSaveRequest) continue;
+    motor->offsetSaveRequest = 0;
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 5, (uint16_t)motor->calib[0].i_DCLink);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 6, (uint16_t)motor->calib[0].i_phaAB);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 7, (uint16_t)motor->calib[0].i_phaBC);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 4, OFFSETS_WRITE_KEY | motor->phaseSwapped);  // Key last
+  }
+  HAL_FLASH_Lock();
+  watchdogFlashEnd();
+  if (wasEnabled) enableMotors(1);
 }
 
 // Saves the self-test results once both motors are done. Only a motor whose 3 halls all changed state is saved.
