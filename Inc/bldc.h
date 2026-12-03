@@ -46,6 +46,7 @@ typedef struct
   uint8_t test;
   uint8_t state;
   uint8_t substate;
+  volatile uint8_t printResults; // Self-test results ready: set by the FOC interrupt, printed and cleared by the main loop
   int8_t autodetect_dir;
   int16_t a_elecAngle;
   int32_T vec_hallToAngle_Value[2][8];
@@ -96,6 +97,7 @@ void pwmTimingInit(void);
 uint8_t deadTimeTicks(void);
 void switchADC(void);
 void calibration(motor_t *motor);
+void printCalibration(motor_t *motor);
 void runFOC(void);
 void runBuzzer(void);
 void runMotor(motor_t *motor);

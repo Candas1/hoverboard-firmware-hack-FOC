@@ -153,7 +153,7 @@ volatile uint32_t adcOverrunCount = 0; // Number of conversions that ended while
 
 void ADC1_2_IRQHandler(void){
   uint32_t start = DWT->CYCCNT;
-  __disable_irq();
+  // No __disable_irq() here: this is the only interrupt at priority 0, nothing can preempt it
   focCount++;
   // Clear the flags first, so that a conversion ending during the FOC calculation can be seen at the end
   __HAL_ADC_CLEAR_FLAG(&hadc1, (ADC_FLAG_JSTRT | ADC_FLAG_JEOC));
@@ -170,7 +170,6 @@ void ADC1_2_IRQHandler(void){
     adcOverrunCount++;
   }
   __HAL_ADC_CLEAR_FLAG(&hadc1, (ADC_FLAG_JSTRT | ADC_FLAG_JEOC));
-  __enable_irq();
 
   motor_t *motor = (motorN == 0) ? &motorL : &motorR;
   motor->focCycles = DWT->CYCCNT - start;
@@ -466,6 +465,58 @@ void disableMotors(uint8_t silent){
   #endif
 }
 
+// Self-test results, printed from the main loop (blocking UART)
+void printCalibration(motor_t *motor){
+#if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
+  printf("\r\n %s Motor\r\n",motor->num==0 ? "Left " : "Right ");
+  printf("+-------+-----+------+------+-----+-----+\r\n");
+  printf("|-------|DCCUR|PHA-AB|PHA-BC|DCCUR|PHASE|\r\n");
+  printf("+-------+-----+------+------+-----+-----+\r\n");
+  for(int i=0;i<(motor->test);i++){
+    switch (i){
+      case 0:
+        printf("|Offsets");
+        break;
+      case 1:
+        printf("|Phase A");
+        break;
+      case 2:
+        printf("|Phase B");
+        break;
+      case 3:
+        printf("|Phase C");
+        break;
+    }
+    
+    printf("|%05li|%06li|%06li|%s|%s|\r\n",
+           motor->calib[i].i_DCLink,
+           motor->calib[i].i_phaAB,
+           motor->calib[i].i_phaBC,
+           motor->calib[i].dccheck    == -1 ? "_____" : motor->calib[i].dccheck    == 1 ? "___OK" : "__NOK",
+           motor->calib[i].phasecheck == -1 ? "_____" : motor->calib[i].phasecheck == 1 ? "___OK" : "__NOK"
+          );
+  }
+  if (motor->phaseSwapped) printf("Phase current swapped\r\n");
+  printf("\r\n");
+  
+  printf("Hall Positions\r\n");
+  for(int i = 0;i<8;i++){
+    printf("%i,",motor->rtP->vec_hallToPos_Value[i]);
+  }
+  printf("\r\nHall Angles\r\n");
+  for(int i = 0;i<8;i++){
+    printf("%i,",motor->vec_hallToAngle_Value[0][i]);
+  }  
+  printf("\r\n\r\n");
+
+  printf("Hall A  B  C \r\n");
+  printf("Min- %i %i %i\r\n",motor->hallA_min,motor->hallB_min,motor->hallC_min);
+  printf("Max- %i %i %i\r\n",motor->hallA_max,motor->hallB_max,motor->hallC_max);
+  printf("OK?- %i %i %i\r\n",motor->hallA_ok ,motor->hallB_ok ,motor->hallC_ok);
+  
+#endif
+}
+
 void calibration(motor_t *motor){
   #define SAMPLES   1000 // Number of samples for each test. Higher can overflow
   #define WAIT      1000 // Number of cycles to wait
@@ -588,54 +639,7 @@ void calibration(motor_t *motor){
       break;
     case 5:
       // Print results
-      #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
-        printf("\r\n %s Motor\r\n",motor->num==0 ? "Left " : "Right ");
-        printf("+-------+-----+------+------+-----+-----+\r\n");
-        printf("|-------|DCCUR|PHA-AB|PHA-BC|DCCUR|PHASE|\r\n");
-        printf("+-------+-----+------+------+-----+-----+\r\n");
-        for(int i=0;i<(motor->test);i++){
-          switch (i){
-            case 0:
-              printf("|Offsets");
-              break;
-            case 1:
-              printf("|Phase A");
-              break;
-            case 2:
-              printf("|Phase B");
-              break;
-            case 3:
-              printf("|Phase C");
-              break;
-          }
-          
-          printf("|%05li|%06li|%06li|%s|%s|\r\n",
-                 motor->calib[i].i_DCLink,
-                 motor->calib[i].i_phaAB,
-                 motor->calib[i].i_phaBC,
-                 motor->calib[i].dccheck    == -1 ? "_____" : motor->calib[i].dccheck    == 1 ? "___OK" : "__NOK",
-                 motor->calib[i].phasecheck == -1 ? "_____" : motor->calib[i].phasecheck == 1 ? "___OK" : "__NOK"
-                );
-        }
-        if (motor->phaseSwapped) printf("Phase current swapped\r\n");
-        printf("\r\n");
-        
-        printf("Hall Positions\r\n");
-        for(int i = 0;i<8;i++){
-          printf("%i,",motor->rtP->vec_hallToPos_Value[i]);
-        }
-        printf("\r\nHall Angles\r\n");
-        for(int i = 0;i<8;i++){
-          printf("%i,",motor->vec_hallToAngle_Value[0][i]);
-        }  
-        printf("\r\n\r\n");
-
-        printf("Hall A  B  C \r\n");
-        printf("Min- %i %i %i\r\n",motor->hallA_min,motor->hallB_min,motor->hallC_min);
-        printf("Max- %i %i %i\r\n",motor->hallA_max,motor->hallB_max,motor->hallC_max);
-        printf("OK?- %i %i %i\r\n",motor->hallA_ok ,motor->hallB_ok ,motor->hallC_ok);
-        
-      #endif
+      motor->printResults = 1; // Printed by the main loop: printf() blocks, it must not run in this interrupt
       motor->state++; // Next State
       break;
     case 6:

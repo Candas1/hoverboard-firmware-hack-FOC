@@ -526,6 +526,11 @@ int main(void) {
     right_dc_curr = -(rtU_Right.i_DCLink * 100) / A2BIT_CONV;  // Right DC Link Current * 100
     dc_curr       = left_dc_curr + right_dc_curr;            // Total DC Link Current * 100
 
+    // ####### SELF-TEST RESULTS #######
+    // One motor per loop: printing one table takes about 40 ms at 115200 baud, below the 75 ms watchdog timeout
+    if (motorL.printResults) { printCalibration(&motorL); motorL.printResults = 0; watchdogFeed(); }
+    else if (motorR.printResults) { printCalibration(&motorR); motorR.printResults = 0; watchdogFeed(); }
+
     // ####### DEBUG SERIAL OUT #######
     #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
       if (main_loop_counter % 25 == 0) {    // Send data periodically every 125 ms      
