@@ -333,8 +333,10 @@ void runMotor(motor_t *motor){
     }
   }
 
-  // Run calibration/tests
-  calibration(motor);
+  // Run calibration/tests (nothing to do once they are over, unless new tests are requested)
+  if (motor->state != 7 || motor->selfTestRequest) {
+    calibration(motor);
+  }
   
   /* Step the controller */
   uint32_t start = DWT->CYCCNT;
