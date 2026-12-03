@@ -503,6 +503,7 @@ void printCalibration(motor_t *motor){
   printf("Min- %i %i %i\r\n",motor->hallA_min,motor->hallB_min,motor->hallC_min);
   printf("Max- %i %i %i\r\n",motor->hallA_max,motor->hallB_max,motor->hallC_max);
   printf("OK?- %i %i %i\r\n",motor->hallA_ok ,motor->hallB_ok ,motor->hallC_ok);
+  printf("Table OK? %i%s\r\n", motor->hallTableOk, motor->hallTableOk ? "" : " (previous table kept, not saved)");
   
 #endif
 }
@@ -572,6 +573,7 @@ void calibration(motor_t *motor){
         case 0:
           motor->ctrlTypSaved = motor->rtP->z_ctrlTypSel;
           motor->rtP->z_ctrlTypSel = SIN_CTRL;
+          for (int i = 0; i < 8; i++) motor->hallTableOld[i] = motor->rtP->vec_hallToPos_Value[i];
           motor->autodetect_dir = 1;
           // Reinit HalltoAngle table
           for(int i = 0;i<8;i++) motor->vec_hallToAngle_Value[0][i] = motor->vec_hallToAngle_Value[1][i] = 0;
@@ -628,9 +630,20 @@ void calibration(motor_t *motor){
         case 3:
           // Calculate Average Angle for each hall position
           for(int i = 0;i<8;i++){
-            motor->vec_hallToAngle_Value[0][i] = (motor->vec_hallToAngle_Value[0][i] / motor->vec_hallToAngle_Value[1][i]) % 360;
             if (motor->vec_hallToAngle_Value[1][i] != 0){
-              motor->rtP->vec_hallToPos_Value[i] = ( ( motor->vec_hallToAngle_Value[0][i] + 60) / 60 ) % 6; 
+              motor->vec_hallToAngle_Value[0][i] = (motor->vec_hallToAngle_Value[0][i] / motor->vec_hallToAngle_Value[1][i]) % 360;
+              motor->rtP->vec_hallToPos_Value[i] = ( ( motor->vec_hallToAngle_Value[0][i] + 60) / 60 ) % 6;
+            }
+          }
+
+          // Valid table: hall states 1 to 6 give the positions 0 to 5, each once. Else the rotor did not follow
+          // (supply current limit, wheel blocked): the previous table is put back and nothing is saved
+          {
+            uint8_t seen = 0;
+            for (int i = 1; i <= 6; i++) seen |= 1 << motor->rtP->vec_hallToPos_Value[i];
+            motor->hallTableOk = (seen == 0x3F);
+            if (!motor->hallTableOk) {
+              for (int i = 0; i < 8; i++) motor->rtP->vec_hallToPos_Value[i] = motor->hallTableOld[i];
             }
           }
         

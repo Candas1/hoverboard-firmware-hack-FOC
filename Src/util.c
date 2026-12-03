@@ -1778,7 +1778,7 @@ void selfTestSave(void) {
     motor_t *motor = (num == 0) ? &motorL : &motorR;
     if (!motor->selfTestDone) continue;
     motor->selfTestDone = 0;
-    if (!(motor->hallA_ok && motor->hallB_ok && motor->hallC_ok)) continue;
+    if (!(motor->hallA_ok && motor->hallB_ok && motor->hallC_ok && motor->hallTableOk)) continue;
 
     uint16_t lo = 0, hi = 0;
     for (int i = 0; i < 4; i++) {
