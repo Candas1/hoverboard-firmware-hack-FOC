@@ -528,7 +528,7 @@ int main(void) {
     dc_curr       = left_dc_curr + right_dc_curr;            // Total DC Link Current * 100
 
     // ####### SELF-TEST RESULTS #######
-    // One motor per loop: printing one table takes about 40 ms at 115200 baud, below the 75 ms watchdog timeout
+    // One motor per loop: printing one table takes about 45 ms at 115200 baud (watchdog 75 ms, also fed inside)
     if (motorL.printResults) { printCalibration(&motorL); motorL.printResults = 0; watchdogFeed(); }
     else if (motorR.printResults) { printCalibration(&motorR); motorR.printResults = 0; watchdogFeed(); }
     selfTestSave();                       // Once requested self tests are over

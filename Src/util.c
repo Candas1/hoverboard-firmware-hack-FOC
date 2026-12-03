@@ -1666,16 +1666,23 @@ int8_t onoffpressed(void){
 
 // Self tests 1-4 (phase currents, hall autodetect) on request: the wheels turn, they must be lifted.
 // Refused (returns 0) while a motor turns or while the self tests run.
+// A disabled motor (MOTOR_LEFT_ENA / MOTOR_RIGHT_ENA 0) never runs its self tests: it is always idle
+static uint8_t selfTestIdle(motor_t *motor) {
+  return !motor->enable || motor->state == 7;
+}
+
 int8_t selfTestStart(void) {
-  if (motorL.state != 7 || motorR.state != 7 || speedAvgAbs > 10) {
+  if (!selfTestIdle(&motorL) || !selfTestIdle(&motorR) || speedAvgAbs > 10 ||
+      ABS(input1[inIdx].cmd) >= 50 || ABS(input2[inIdx].cmd) >= 50) {
     #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
-      printf("Self test refused: motors must be stopped\r\n");
+      printf("Self test refused: motors must be stopped, inputs released\r\n");
     #endif
     return 0;
   }
   beepLong(5); beepLong(5); beepLong(5);   // Warning: the wheels are about to turn
   enableMotors(1);                         // PWM outputs on (silent), the tests drive the duty cycles
-  motorL.selfTestRequest = motorR.selfTestRequest = 1;
+  motorL.selfTestRequest = motorL.enable;
+  motorR.selfTestRequest = motorR.enable;
   return 1;
 }
 
@@ -1717,7 +1724,7 @@ void selfTestLoad(void) {
 
 // Saves the self-test results once both motors are done. Only a motor whose 3 halls all changed state is saved.
 void selfTestSave(void) {
-  if (!(motorL.selfTestDone || motorR.selfTestDone) || motorL.state != 7 || motorR.state != 7) return;
+  if (!(motorL.selfTestDone || motorR.selfTestDone) || !selfTestIdle(&motorL) || !selfTestIdle(&motorR)) return;
 
   disableMotors(1);       // A flash write stalls the CPU (and the FOC interrupt): PWM off first
   watchdogFlashStart();
@@ -1740,18 +1747,21 @@ void selfTestSave(void) {
   }
   HAL_FLASH_Lock();
   watchdogFlashEnd();
+  if (enable) enableMotors(1);   // PWM back on (silent). If the motors are disabled, the main loop enables them as usual
   beepShort(5);
 }
 
-// Short presses after a long press, until the button stays released for 1 s
+// Short presses after a long press, until the button stays released for 1 s.
+// A press counts only if it lasts at least 30 ms (a bounce at the release is not a press)
 static uint8_t countPresses(void) {
   uint8_t  presses = 0;
   uint16_t idle    = 0;
   while (idle < 100) {
     HAL_Delay(10);
     if (onoffpressed()) {
-      presses++;
-      while (onoffpressed()) { HAL_Delay(10); }
+      uint16_t held = 0;
+      while (onoffpressed()) { HAL_Delay(10); held++; }
+      if (held >= 3) presses++;
       idle = 0;
     } else {
       idle++;

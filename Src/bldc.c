@@ -473,6 +473,7 @@ void printCalibration(motor_t *motor){
   printf("+-------+-----+------+------+-----+-----+\r\n");
   printf("|-------|DCCUR|PHA-AB|PHA-BC|DCCUR|PHASE|\r\n");
   printf("+-------+-----+------+------+-----+-----+\r\n");
+  watchdogFeed();   // About 500 characters per table: feed the watchdog (75 ms) on the way
   for(int i=0;i<4;i++){   // Offsets and the 3 phase tests (printed later by the main loop: motor->test may have changed)
     switch (i){
       case 0:
@@ -500,6 +501,7 @@ void printCalibration(motor_t *motor){
   if (motor->phaseSwapped) printf("Phase current swapped\r\n");
   printf("\r\n");
   
+  watchdogFeed();
   printf("Hall Positions\r\n");
   for(int i = 0;i<8;i++){
     printf("%i,",motor->rtP->vec_hallToPos_Value[i]);
@@ -664,6 +666,7 @@ void calibration(motor_t *motor){
       // End. Tests 1-4 run again only on request (button gesture or $TEST command, see selfTestStart())
       if (motor->selfTestRequest) {
         motor->selfTestRequest = 0;
+        motor->duty[0] = motor->duty[1] = motor->duty[2] = 0;  // Not the last duty cycles of the model during the first test states
         motor->state = 1;
       }
       break;
