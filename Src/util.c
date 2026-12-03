@@ -1756,6 +1756,7 @@ void offsetsSave(void) {
     motor_t *motor = (num == 0) ? &motorL : &motorR;
     if (!motor->offsetSaveRequest) continue;
     motor->offsetSaveRequest = 0;
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 4, 0);                     // Key invalid while the offsets change
     EE_WriteVariable(EE_SELFTEST_ADDR(num) + 5, (uint16_t)motor->calib[0].i_DCLink);
     EE_WriteVariable(EE_SELFTEST_ADDR(num) + 6, (uint16_t)motor->calib[0].i_phaAB);
     EE_WriteVariable(EE_SELFTEST_ADDR(num) + 7, (uint16_t)motor->calib[0].i_phaBC);

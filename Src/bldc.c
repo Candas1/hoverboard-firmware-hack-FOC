@@ -364,9 +364,9 @@ void runMotor(motor_t *motor){
   motor->htim->Instance->CCR3  = motor->duty[2];
   motor->htim->Instance->CCR4  = motor->samplingPoint;
 
-  // Bridge off while the motors are disabled (wheel free, as EFeru main), except during the requested tests 1-4.
-  // The offsets (test 0) are therefore measured with the bridge off: a turning wheel is not short-circuited.
-  uint8_t outputsOn = enable || IN_RANGE(motor->test, 1, 4);
+  // Bridge off (wheel free) while the motors are disabled or in error, and during the offset measurement (test 0, even
+  // if the motors are already enabled): a turning wheel is not short-circuited. On during the requested tests 1-4.
+  uint8_t outputsOn = (enableFin && motor->test == TEST_DONE) || IN_RANGE(motor->test, 1, 4);
   if (outputsOn != ((motor->htim->Instance->CCER & BRIDGE_OUTPUTS) != 0)) {
     setBridgeOutputs(motor->htim->Instance, outputsOn);
   }
@@ -460,6 +460,8 @@ void stopPwmOutputs(void){
   aoeWantedLeft = aoeWantedRight = 0;
   LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
   RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+  setBridgeOutputs(LEFT_TIM, 0);
+  setBridgeOutputs(RIGHT_TIM, 0);
 }
 
 void disableMotors(uint8_t silent){
@@ -467,10 +469,12 @@ void disableMotors(uint8_t silent){
   if (motorR.enable){
     aoeWantedRight = 0;
     RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+    setBridgeOutputs(RIGHT_TIM, 0);  // Also off when MOE comes back: the FOC interrupt turns it on, with a new duty cycle
   }
   if (motorL.enable){
     aoeWantedLeft = 0;
     LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+    setBridgeOutputs(LEFT_TIM, 0);
   }
   __enable_irq();
 
@@ -539,24 +543,25 @@ void printCalibration(motor_t *motor){
 #endif
 }
 
-// Offsets from test 0 compared with the saved ones (in ADC counts, about 48 counts per ampere on the DC current)
+// Offsets from test 0 compared with the saved ones (in ADC counts, about 48 counts per ampere on the DC current).
+// The bridge is off during the measurement: a turning wheel disturbs it only when its back-EMF exceeds the battery
+// voltage, and then the halls move. A difference without hall movement is a real change (drift, repair): saved.
 #define OFFSET_DRIFT     10   // Measured offsets further than this from the saved ones (motor still): save them
-#define OFFSET_MAX_DIFF 100   // Further than this, or a hall moved: the measurement is doubtful, the saved offsets are used
 static void checkOffsets(motor_t *motor){
   calib_t *c = &motor->calib[0];
-  if (!motor->savedOffsetValid) {
-    motor->offsetSaveRequest = !motor->hallMoved;     // First measurement with the motor still: save it
+  if (motor->hallMoved) {
+    if (motor->savedOffsetValid) {                    // The wheel turned during the measurement: use the saved offsets
+      c->i_DCLink = motor->savedOffset[0];
+      c->i_phaAB  = motor->savedOffset[1];
+      c->i_phaBC  = motor->savedOffset[2];
+      motor->savedOffsetUsed = 1;
+    }
     return;
   }
   int32_t diff = MAX(ABS(c->i_DCLink - motor->savedOffset[0]),
                  MAX(ABS(c->i_phaAB  - motor->savedOffset[1]), ABS(c->i_phaBC - motor->savedOffset[2])));
-  if (motor->hallMoved || diff > OFFSET_MAX_DIFF) {
-    c->i_DCLink = motor->savedOffset[0];
-    c->i_phaAB  = motor->savedOffset[1];
-    c->i_phaBC  = motor->savedOffset[2];
-    motor->savedOffsetUsed = 1;
-  } else if (diff > OFFSET_DRIFT) {
-    motor->offsetSaveRequest = 1;                     // Slow drift (temperature, ageing): follow it
+  if (!motor->savedOffsetValid || diff > OFFSET_DRIFT) {
+    motor->offsetSaveRequest = 1;                     // First measurement, or drift (temperature, ageing, repair)
   }
 }
 
