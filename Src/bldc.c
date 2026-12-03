@@ -353,6 +353,13 @@ void enableMotors(uint8_t silent){
   #endif
 }
 
+// Turn off the PWM outputs of both motors, without relying on the motor state in RAM.
+// Used by the fault handlers. AOE is cleared too, so the outputs stay off until the next reset.
+void stopPwmOutputs(void){
+  LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+  RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+}
+
 void disableMotors(uint8_t silent){
   if (motorR.enable){
     RIGHT_TIM->BDTR &= ~TIM_BDTR_MOE;

@@ -95,6 +95,7 @@ void motorLeft(void);
 void motorRight(void);
 void enableMotors(uint8_t silent);
 void disableMotors(uint8_t silent);
+void stopPwmOutputs(void);
 
 #endif
 
