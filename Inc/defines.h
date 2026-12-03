@@ -40,7 +40,7 @@
 #define TIMEOUT                20     // number of wrong / missing input commands before emergency off
 #define DC_SHUNT               0.0035 // Resistance of DC shunt in ohms, 0.0035 for 2 R007 shunts 
 #define OPAMP_FACTOR           11 
-#define A2BIT_CONV             DC_SHUNT * OPAMP_FACTOR * 4095 / 3.3 // A to bit for current conversion on ADC. Example: 1 A = 50, 2 A = 100, etc
+#define A2BIT_CONV             ((int)(DC_SHUNT * OPAMP_FACTOR * 4095 / 3.3 + 0.5)) // A to bit for current conversion on ADC, rounded to an integer (= 48). Example: 1 A = 48, 2 A = 96, etc
 // #define PRINTF_FLOAT_SUPPORT          // [-] Uncomment this for printf to support float on Serial Debug. It will increase code size! Better to avoid it!
 
 // ADC conversion time definitions
