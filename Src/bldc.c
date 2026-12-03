@@ -180,12 +180,10 @@ void ADC1_2_IRQHandler(void){
   if (motor->focCycles > motor->focCyclesMax) motor->focCyclesMax = motor->focCycles;
 }
 
-// Points the injected ADC conversions (channels and trigger) to the other motor. One read-modify-write of CR2 per ADC
-// turns its trigger off and selects the new source, a second one turns the trigger on again.
+// Points the injected ADC conversions of one ADC to the other motor, its trigger off (one read-modify-write of CR2)
 static void switchADCTo(ADC_TypeDef *adc, uint32_t channels, uint32_t trigger){
   adc->CR2  = (adc->CR2 & ~(ADC_CR2_JEXTTRIG | ADC_CR2_JEXTSEL)) | trigger;
   adc->JSQR = channels;
-  adc->CR2 |= ADC_CR2_JEXTTRIG;
 }
 
 void switchADC(void){
@@ -197,6 +195,11 @@ void switchADC(void){
   switchADCTo(ADC1, next->i_phaAB_ch,  next->ADC1_trigger);
   switchADCTo(ADC2, next->i_phaBC_ch,  next->ADC2_trigger);
   switchADCTo(ADC3, next->i_DCLink_ch, next->ADC3_trigger);
+
+  // Triggers on again only once the three ADCs are set (ADC1 also starts ADC2 in dual simultaneous mode)
+  SET_BIT(ADC1->CR2, ADC_CR2_JEXTTRIG);
+  SET_BIT(ADC2->CR2, ADC_CR2_JEXTTRIG);
+  SET_BIT(ADC3->CR2, ADC_CR2_JEXTTRIG);
 }
 
 void runFOC(void){
