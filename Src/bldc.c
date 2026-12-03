@@ -145,8 +145,11 @@ void TIM1_UP_IRQHandler(){
   // Run buzzer here as CC4 and ADC interrupts stop when timer output is disabled
   runBuzzer();
 
-  // Start regular ADC
+  // Start regular ADC. Interrupts off: this is a read-modify-write of ADC1->CR2, which the FOC interrupt
+  // also changes (switchADC), so it could restore the old injected trigger
+  __disable_irq();
   SET_BIT(ADC1->CR2, (ADC_CR2_SWSTART | ADC_CR2_EXTTRIG));
+  __enable_irq();
 }
 
 volatile uint32_t focCount = 0;        // Number of FOC interrupts, checked by the watchdog
@@ -165,7 +168,8 @@ void ADC1_2_IRQHandler(void){
   // Run FOC calculation and update PWM
   runFOC();
 
-  // The next conversion already ended: the FOC calculation took too long and that conversion is lost
+  // The next conversion already ended: the FOC calculation took too long. Its interrupt is already
+  // pending in the NVIC, so it runs right after this one, late
   if (READ_BIT(ADC1->SR, ADC_SR_JEOC)) {
     adcOverrunCount++;
   }
