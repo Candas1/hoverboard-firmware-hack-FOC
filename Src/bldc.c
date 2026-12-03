@@ -136,6 +136,9 @@ static int16_t hallTickDirection(int16_t prev, int16_t curr) {
 }
 #endif
 
+volatile uint32_t focCount = 0;        // Number of FOC interrupts, checked by the watchdog
+volatile uint32_t adcOverrunCount = 0; // Number of conversions that ended while the FOC was still running
+
 void TIM1_UP_IRQHandler(){
   // This runs once per TIM1 cycles because of the repetition counter
 
@@ -145,15 +148,17 @@ void TIM1_UP_IRQHandler(){
   // Run buzzer here as CC4 and ADC interrupts stop when timer output is disabled
   runBuzzer();
 
-  // Start regular ADC. Interrupts off: this is a read-modify-write of ADC1->CR2, which the FOC interrupt
-  // also changes (switchADC), so it could restore the old injected trigger
-  __disable_irq();
-  SET_BIT(ADC1->CR2, (ADC_CR2_SWSTART | ADC_CR2_EXTTRIG));
-  __enable_irq();
+  // Regular ADC (battery, button, inputs, temperature): started by the FOC interrupt. Only while that interrupt is
+  // stopped (hardware break) it is started here, so that the battery voltage and the button keep being read.
+  // Interrupts off: read-modify-write of ADC1->CR2, which the FOC interrupt also changes (switchADC)
+  static uint32_t focCountPrev;
+  if (focCount == focCountPrev) {
+    __disable_irq();
+    SET_BIT(ADC1->CR2, (ADC_CR2_SWSTART | ADC_CR2_EXTTRIG));
+    __enable_irq();
+  }
+  focCountPrev = focCount;
 }
-
-volatile uint32_t focCount = 0;        // Number of FOC interrupts, checked by the watchdog
-volatile uint32_t adcOverrunCount = 0; // Number of conversions that ended while the FOC was still running
 
 void ADC1_2_IRQHandler(void){
   uint32_t start = DWT->CYCCNT;
@@ -164,6 +169,14 @@ void ADC1_2_IRQHandler(void){
 
   // Reconfigure ADC triggers and channels to sample the alternate motor
   switchADC();
+
+  // Regular ADC started here, right after an injected conversion, every other interrupt (16 kHz): the sequence
+  // (about 21 us at 108 MHz, 26 us at 64 MHz) ends before the next injected trigger (31 us later). Started from the
+  // TIM1 update, it collided with the left motor measurement (TIM8 half a period apart): the GD32F103 then returned
+  // exactly 2048 on both phase currents of the left motor, whenever an injected conversion interrupted the sequence
+  static uint8_t regularTurn;
+  regularTurn ^= 1;
+  if (regularTurn) SET_BIT(ADC1->CR2, (ADC_CR2_SWSTART | ADC_CR2_EXTTRIG));
 
   // Run FOC calculation and update PWM
   runFOC();
