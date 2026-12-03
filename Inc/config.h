@@ -151,8 +151,6 @@
 // ########################### END OF MOTOR CONTROL ########################
 
 // Experimental
-#define DT_COMP 0        // Compensation of the deadtime
-#define DT_COMP_THRES 12  // Threshold for compensation of the deadtime
 #define PHASE_BALANCING 0 // Balance phase current, useful when mosfets with different RDSON are mixed
 
 // ############################## DEFAULT SETTINGS ############################

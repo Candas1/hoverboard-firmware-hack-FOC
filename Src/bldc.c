@@ -92,9 +92,7 @@ motor_t motorL = {
                   .rtY = &rtY_Left, 
                   .rtU = &rtU_Left, 
                   .rtP = &rtP_Left,
-                  .samplingPoint = PWM_PER - 110,
-                  .dt_comp = DT_COMP,
-                  .dt_comp_thres = DT_COMP_THRES
+                  .samplingPoint = PWM_PER - 110
                   };
 motor_t motorR = {
                   .num = 1,
@@ -325,8 +323,6 @@ void runMotor(motor_t *motor){
     motor->duty[1] = motor->rtY->DC_phaB;
     motor->duty[2] = motor->rtY->DC_phaC;
     for(int i=0;i<3;i++){
-      // Compensation deadtime by adding or substracting the deadtime depending on the sign if value is higher than deadband 
-      if (motor->rtU->z_ctrlModReq == VLT_MODE && motor->dt_comp > 0)  motor->duty[i] += ABS(motor->duty[i]) >= motor->dt_comp_thres ? SIGN(motor->duty[i]) * motor->dt_comp : MAP(motor->duty[i],0,motor->dt_comp_thres,0,motor->dt_comp);
       // Apply midpoint clamp and PWM Margin to allow current measurement for FOC
       motor->duty[i] = (uint16_t)CLAMP(motor->duty[i] + midpoint, pwm_margin, pwm_res-pwm_margin);
     }

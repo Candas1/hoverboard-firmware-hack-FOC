@@ -68,8 +68,6 @@ typedef struct
   // Timer/PWM
   TIM_HandleTypeDef *htim;
   int16_t duty[3];
-  uint8_t dt_comp;
-  uint8_t dt_comp_thres;
   // Hall
   GPIO_TypeDef *hall_port;
   uint16_t hallA_pin;
