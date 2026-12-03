@@ -81,6 +81,7 @@ const command_entry commands[] = {
     {WRITE  ,"SET"     ,NULL              ,NULL            ,setParamValExt ,"Set Parameter"},
     {WRITE  ,"INIT"    ,NULL              ,initParamVal    ,NULL           ,"Init Parameter from EEPROM or CONFIG.H"},
     {WRITE  ,"SAVE"    ,saveAllParamVal   ,NULL            ,NULL           ,"Save Parameters to EEPROM"},
+    {WRITE  ,"TEST"    ,selfTestStart     ,NULL            ,NULL           ,"Self tests and hall autodetect, WHEELS LIFTED"},
 };
 
 enum paramTypes {PARAMETER,VARIABLE};

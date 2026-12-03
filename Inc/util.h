@@ -113,6 +113,9 @@ void saveConfig(void);
 void poweroff(void);
 int8_t onoffpressed(void);
 void poweroffPressCheck(void);
+int8_t selfTestStart(void);
+void selfTestLoad(void);
+void selfTestSave(void);
 
 // Watchdog Functions
 void watchdogInit(void);

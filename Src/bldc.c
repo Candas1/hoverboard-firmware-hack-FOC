@@ -657,10 +657,15 @@ void calibration(motor_t *motor){
       }
 
       motor->test = TEST_DONE;
+      motor->selfTestDone = 1;  // Results saved to flash by the main loop
       motor->state++; // Next State
       break;
     case 7:
-      // End
+      // End. Tests 1-4 run again only on request (button gesture or $TEST command, see selfTestStart())
+      if (motor->selfTestRequest) {
+        motor->selfTestRequest = 0;
+        motor->state = 1;
+      }
       break;
     case 10:
       // Initialize counter
@@ -729,12 +734,12 @@ void calibration(motor_t *motor){
         motor->calib[0].i_phaAB = motor->calib[0].i_phaBC;
         motor->calib[0].i_phaBC = i_phaTMP;
 
-        motor->phaseSwapped = 1;
+        motor->phaseSwapped = !motor->phaseSwapped;   // The channels may already be swapped by the saved self-test results
         motor->test = 1; // Redo the test to clear the checks  
       }else{
         if (motor->test == 0){
-          // Only Offset calibration at startup
-          motor->test++; // = 7;
+          // Only the offsets at start-up: the other tests run on request (wheels lifted), their results are saved to flash
+          motor->test = TEST_DONE;
         }else{
           // Autodetect
           motor->test++;

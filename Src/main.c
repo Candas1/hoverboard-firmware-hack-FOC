@@ -222,6 +222,7 @@ int main(void) {
 
   pwmTimingInit();    // PWM period, dead time and current sampling point from the clock
   BLDC_Init();        // BLDC Controller Init. 
+  selfTestLoad();     // Saved hall table and phase order, before the FOC interrupt measures the current offsets
   MX_ADC1_Init();
   MX_ADC2_Init();
   MX_ADC3_Init();
@@ -530,6 +531,7 @@ int main(void) {
     // One motor per loop: printing one table takes about 40 ms at 115200 baud, below the 75 ms watchdog timeout
     if (motorL.printResults) { printCalibration(&motorL); motorL.printResults = 0; watchdogFeed(); }
     else if (motorR.printResults) { printCalibration(&motorR); motorR.printResults = 0; watchdogFeed(); }
+    selfTestSave();                       // Once requested self tests are over
 
     // ####### DEBUG SERIAL OUT #######
     #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)

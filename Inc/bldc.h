@@ -49,6 +49,8 @@ typedef struct
   uint8_t state;
   uint8_t substate;
   volatile uint8_t printResults; // Self-test results ready: set by the FOC interrupt, printed and cleared by the main loop
+  volatile uint8_t selfTestRequest; // Tests 1-4 requested: set by selfTestStart() (main loop), cleared by the FOC interrupt when they start
+  volatile uint8_t selfTestDone;    // Tests 1-4 over: set by the FOC interrupt, cleared by selfTestSave() (main loop)
   int8_t autodetect_dir;
   int16_t a_elecAngle;
   int32_T vec_hallToAngle_Value[2][8];

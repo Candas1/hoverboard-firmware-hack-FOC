@@ -115,16 +115,22 @@ uint8_t  ctrlModReq    = CTRL_MOD_REQ;  // Final control mode request
 LCD_PCF8574_HandleTypeDef lcd;
 #endif
 
+// Self-test results in the emulated EEPROM, at the same place in all variants (indexes 19 to 26 of VirtAddVarTab).
+// Per motor (num 0 = left, 1 = right): key, hall table entries 0-3 and 4-7 (4 bits each), phase currents swapped
+#define EE_SELFTEST_ADDR(num)   (2000 + 10 * (num))
+#define EE_SELFTEST_ADDRESSES   2000, 2001, 2002, 2003, 2010, 2011, 2012, 2013
+#define SELFTEST_WRITE_KEY      0x5E1F    // Change this key to ignore the saved self-test results
+
 #ifdef VARIANT_TRANSPOTTER
 float    setDistance;
-uint16_t VirtAddVarTab[NB_OF_VAR] = {1337};       // Virtual address defined by the user: 0xFFFF value is prohibited
+uint16_t VirtAddVarTab[NB_OF_VAR] = {1337, [19] = EE_SELFTEST_ADDRESSES};  // Virtual address defined by the user: 0xFFFF value is prohibited
 static   uint16_t saveValue       = 0;
 static   uint8_t  saveValue_valid = 0;
 #elif !defined(VARIANT_HOVERBOARD) && !defined(VARIANT_TRANSPOTTER)
 uint16_t VirtAddVarTab[NB_OF_VAR] = {1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009,
-                                     1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018};
+                                     1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, EE_SELFTEST_ADDRESSES};
 #else
-uint16_t VirtAddVarTab[NB_OF_VAR] = {1000};       // Dummy virtual address to avoid warnings
+uint16_t VirtAddVarTab[NB_OF_VAR] = {1000, [19] = EE_SELFTEST_ADDRESSES};  // 1000: dummy virtual address
 #endif
 
 
@@ -1658,6 +1664,102 @@ int8_t onoffpressed(void){
    #endif
 }
 
+// Self tests 1-4 (phase currents, hall autodetect) on request: the wheels turn, they must be lifted.
+// Refused (returns 0) while a motor turns or while the self tests run.
+int8_t selfTestStart(void) {
+  if (motorL.state != 7 || motorR.state != 7 || speedAvgAbs > 10) {
+    #if defined(DEBUG_SERIAL_USART2) || defined(DEBUG_SERIAL_USART3) || defined(DEBUG_SEGGER_RTT)
+      printf("Self test refused: motors must be stopped\r\n");
+    #endif
+    return 0;
+  }
+  beepLong(5); beepLong(5); beepLong(5);   // Warning: the wheels are about to turn
+  enableMotors(1);                         // PWM outputs on (silent), the tests drive the duty cycles
+  motorL.selfTestRequest = motorR.selfTestRequest = 1;
+  return 1;
+}
+
+// Saved self-test results, applied before the FOC interrupt starts (the phase current offsets are measured with them)
+void selfTestLoad(void) {
+  HAL_FLASH_Unlock();
+  EE_Init();
+  for (int num = 0; num < 2; num++) {
+    motor_t *motor = (num == 0) ? &motorL : &motorR;
+    uint16_t key = 0, lo = 0, hi = 0, swapped = 0;
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 0, &key);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 1, &lo);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 2, &hi);
+    EE_ReadVariable(EE_SELFTEST_ADDR(num) + 3, &swapped);
+    if (key != SELFTEST_WRITE_KEY) continue;          // Nothing saved: default hall table, phases not swapped
+
+    uint8_t table[8], valid = 1;
+    for (int i = 0; i < 4; i++) {
+      table[i]     = (lo >> (4 * i)) & 0xF;
+      table[i + 4] = (hi >> (4 * i)) & 0xF;
+    }
+    for (int i = 0; i < 8; i++) {
+      if (table[i] > 5) valid = 0;                    // Hall positions are 0 to 5
+    }
+    if (!valid) continue;
+
+    for (int i = 0; i < 8; i++) {
+      motor->rtP->vec_hallToPos_Value[i] = table[i];
+    }
+    if (swapped) {
+      uint32_t tmp_ch   = motor->i_phaAB_ch;
+      motor->i_phaAB_ch = motor->i_phaBC_ch;
+      motor->i_phaBC_ch = tmp_ch;
+      motor->phaseSwapped = 1;
+    }
+  }
+  HAL_FLASH_Lock();
+}
+
+// Saves the self-test results once both motors are done. Only a motor whose 3 halls all changed state is saved.
+void selfTestSave(void) {
+  if (!(motorL.selfTestDone || motorR.selfTestDone) || motorL.state != 7 || motorR.state != 7) return;
+
+  disableMotors(1);       // A flash write stalls the CPU (and the FOC interrupt): PWM off first
+  watchdogFlashStart();
+  HAL_FLASH_Unlock();
+  for (int num = 0; num < 2; num++) {
+    motor_t *motor = (num == 0) ? &motorL : &motorR;
+    if (!motor->selfTestDone) continue;
+    motor->selfTestDone = 0;
+    if (!(motor->hallA_ok && motor->hallB_ok && motor->hallC_ok)) continue;
+
+    uint16_t lo = 0, hi = 0;
+    for (int i = 0; i < 4; i++) {
+      lo |= (motor->rtP->vec_hallToPos_Value[i]     & 0xF) << (4 * i);
+      hi |= (motor->rtP->vec_hallToPos_Value[i + 4] & 0xF) << (4 * i);
+    }
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 1, lo);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 2, hi);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 3, motor->phaseSwapped);
+    EE_WriteVariable(EE_SELFTEST_ADDR(num) + 0, SELFTEST_WRITE_KEY);   // Key last: a reset during the writes leaves no half-saved result
+  }
+  HAL_FLASH_Lock();
+  watchdogFlashEnd();
+  beepShort(5);
+}
+
+// Short presses after a long press, until the button stays released for 1 s
+static uint8_t countPresses(void) {
+  uint8_t  presses = 0;
+  uint16_t idle    = 0;
+  while (idle < 100) {
+    HAL_Delay(10);
+    if (onoffpressed()) {
+      presses++;
+      while (onoffpressed()) { HAL_Delay(10); }
+      idle = 0;
+    } else {
+      idle++;
+    }
+  }
+  return presses;
+}
+
 void poweroffPressCheck(void) {
   #if !defined(VARIANT_HOVERBOARD) && !defined(VARIANT_TRANSPOTTER)
     if(onoffpressed()) {
@@ -1670,13 +1772,14 @@ void poweroffPressCheck(void) {
       if (cnt_press > 8) disableMotors(0);
 
       if (cnt_press >= 5 * 100) {                         // Check if press is more than 5 sec
-        HAL_Delay(1000);
-        if (onoffpressed()) {  // Double press: Adjust Max Current, Max Speed
-          while(onoffpressed()) { HAL_Delay(10); }
+        uint8_t presses = countPresses();
+        if (presses == 3) {                               // Long press + 3 presses: self tests (wheels lifted)
+          selfTestStart();
+        } else if (presses == 1) {                        // Double press: Adjust Max Current, Max Speed
           beepLong(8);
           updateCurSpdLim();
           beepShort(5);
-        } else {                                          // Long press: Calibrate ADC Limits
+        } else if (presses == 0) {                        // Long press: Calibrate ADC Limits
           #ifdef AUTO_CALIBRATION_ENA
           beepLong(16); 
           adcCalibLim();
@@ -1693,7 +1796,15 @@ void poweroffPressCheck(void) {
   #elif defined(VARIANT_TRANSPOTTER)
     if(onoffpressed()) {
       enable = 0;
-      while(onoffpressed()) { HAL_Delay(10); }
+      uint16_t cnt_press = 0;
+      while(onoffpressed()) {
+        HAL_Delay(10);
+        if (cnt_press++ == 5 * 100) { beepShort(5); }
+      }
+      if (cnt_press >= 5 * 100) {                         // Long press + 3 presses: self tests (wheels lifted)
+        if (countPresses() == 3) selfTestStart();
+        return;
+      }
       beepShort(5);
       HAL_Delay(300);
       if (onoffpressed()) {
@@ -1714,7 +1825,15 @@ void poweroffPressCheck(void) {
   #else
     if (onoffpressed()) {
       enable = 0;                                             // disable motors
-      while (onoffpressed()) { watchdogFeed(); }   // wait until button is released
+      uint16_t cnt_press = 0;
+      while (onoffpressed()) {                                // wait until button is released
+        HAL_Delay(10);
+        if (cnt_press++ == 5 * 100) { beepShort(5); }
+      }
+      if (cnt_press >= 5 * 100 && countPresses() == 3) {      // Long press + 3 presses: self tests (wheels lifted)
+        selfTestStart();
+        return;
+      }
       poweroff();                                             // release power-latch
     }
   #endif
