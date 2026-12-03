@@ -397,6 +397,8 @@ void MX_GPIO_Init(void) {
   HAL_GPIO_Init(LEFT_TIM_BKIN_PORT, &GPIO_InitStruct);
   GPIO_InitStruct.Pin = RIGHT_TIM_BKIN_PIN;
   HAL_GPIO_Init(RIGHT_TIM_BKIN_PORT, &GPIO_InitStruct);
+  LEFT_TIM->SR  = ~TIM_SR_BIF;   // Clear a break flag set while the pins were floating (timers are set up before the GPIOs)
+  RIGHT_TIM->SR = ~TIM_SR_BIF;
 
   #if defined(SUPPORT_BUTTONS_LEFT) || defined(SUPPORT_BUTTONS_RIGHT)
   GPIO_InitStruct.Pin = BUTTON1_PIN;

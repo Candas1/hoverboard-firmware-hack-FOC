@@ -336,17 +336,26 @@ void runMotor(motor_t *motor){
   // =================================================================
 }
 
-void enableMotors(uint8_t silent){
-  if (motorR.enable){
-    RIGHT_TIM->BDTR |= TIM_BDTR_MOE;
-    RIGHT_TIM->BDTR |= TIM_BDTR_AOE;
-  }
+// PWM outputs wanted by the enable logic, per timer (AOE bit). Written only by enableMotors(), disableMotors()
+// and stopPwmOutputs(). checkBreak() uses it to know which outputs to turn on again after a break.
+static uint32_t aoeWantedLeft  = 0;
+static uint32_t aoeWantedRight = 0;
 
-  if (motorL.enable){
-    LEFT_TIM->BDTR |= TIM_BDTR_MOE;
-    LEFT_TIM->BDTR |= TIM_BDTR_AOE;
+// Hardware break state, see checkBreak()
+#define BREAK_RELEASE_TICKS  16      // Both break inputs must stay released for 16 calls (1 ms) before the outputs come back
+static uint8_t breakPrev = 0;        // bit 0: left break, bit 1: right break, as read at the last call
+static uint8_t breakHold = 0;        // Calls left before the outputs come back (0: no break in progress)
+
+void enableMotors(uint8_t silent){
+  __disable_irq();                   // BDTR is also changed by checkBreak() and by the FOC interrupt
+  if (motorR.enable) aoeWantedRight = TIM_BDTR_AOE;
+  if (motorL.enable) aoeWantedLeft  = TIM_BDTR_AOE;
+  if (breakHold == 0) {              // During a break, checkBreak() turns the outputs on once it is over
+    if (aoeWantedRight) RIGHT_TIM->BDTR |= TIM_BDTR_MOE | TIM_BDTR_AOE;
+    if (aoeWantedLeft)  LEFT_TIM->BDTR  |= TIM_BDTR_MOE | TIM_BDTR_AOE;
   }
-  
+  __enable_irq();
+
   if (silent) return;
 
   // make 2 beeps indicating the motor enable
@@ -360,12 +369,11 @@ void enableMotors(uint8_t silent){
 
 // Hardware break (BKIN low: overcurrent on a DC shunt). The timer in break turns its own outputs off (MOE),
 // but then the FOC interrupt stops for both motors, and the other bridge would keep its last duty cycle.
-// So both bridges are turned off until both break inputs are released, then AOE turns them on again.
-// Called at 16 kHz from the TIM1 update interrupt, which keeps running during a break.
-static uint8_t  breakActive = 0;   // bit 0: left break, bit 1: right break (as read at the last call)
-static uint32_t breakAoeLeft;      // AOE bits saved when the break started (AOE is set only when the motors are enabled)
-static uint32_t breakAoeRight;
-
+// So both bridges are turned off until both break inputs have been released for 1 ms, then the outputs
+// wanted by the enable logic come back at the next update event, with a 50 % duty cycle (no voltage)
+// until the FOC interrupt runs again.
+// Called at 16 kHz from the TIM1 update interrupt, which keeps running during a break. If this interrupt
+// stops, a break only turns off its own bridge.
 void checkBreak(void){
   // A break is active if its flag is set (catches short pulses) or if BKIN is still low
   // (on GD32F103 the flag can be cleared while BKIN is still low).
@@ -373,46 +381,47 @@ void checkBreak(void){
   uint8_t right = (RIGHT_TIM->SR & TIM_SR_BIF) || !(RIGHT_TIM_BKIN_PORT->IDR & RIGHT_TIM_BKIN_PIN);
   uint8_t now   = left | (right << 1);
 
-  if (now == 0) {
-    if (breakActive && enable) {   // Both inputs released: the outputs come back at the next update event
-      LEFT_TIM->BDTR  |= breakAoeLeft;
-      RIGHT_TIM->BDTR |= breakAoeRight;
-    }
-    breakActive = 0;
-    return;
+  if (now) {
+    if (left  && !(breakPrev & 1) && motorL.breakCount < UINT16_MAX) motorL.breakCount++;
+    if (right && !(breakPrev & 2) && motorR.breakCount < UINT16_MAX) motorR.breakCount++;
+    breakHold = BREAK_RELEASE_TICKS;
+    __disable_irq();
+    LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+    RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
+    __enable_irq();
+    LEFT_TIM->SR  = ~TIM_SR_BIF;     // Write 0 to clear BIF only
+    RIGHT_TIM->SR = ~TIM_SR_BIF;
+  } else if (breakHold > 0 && --breakHold == 0) {
+    // Released for 1 ms: start again from a 50 % duty cycle, not from the duty cycle before the break
+    LEFT_TIM->CCR1  = LEFT_TIM->CCR2  = LEFT_TIM->CCR3  = midpoint;
+    RIGHT_TIM->CCR1 = RIGHT_TIM->CCR2 = RIGHT_TIM->CCR3 = midpoint;
+    __disable_irq();
+    LEFT_TIM->BDTR  |= aoeWantedLeft;
+    RIGHT_TIM->BDTR |= aoeWantedRight;
+    __enable_irq();
   }
-
-  if (breakActive == 0) {          // New break: save AOE before clearing it
-    breakAoeLeft  = LEFT_TIM->BDTR  & TIM_BDTR_AOE;
-    breakAoeRight = RIGHT_TIM->BDTR & TIM_BDTR_AOE;
-  }
-  if ((now & 1) && !(breakActive & 1)) motorL.breakCount++;
-  if ((now & 2) && !(breakActive & 2)) motorR.breakCount++;
-  breakActive = now;
-
-  LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
-  RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
-  LEFT_TIM->SR  = ~TIM_SR_BIF;     // Write 0 to clear BIF only
-  RIGHT_TIM->SR = ~TIM_SR_BIF;
+  breakPrev = now;
 }
 
 // Turn off the PWM outputs of both motors, without relying on the motor state in RAM.
 // Used by the fault handlers. AOE is cleared too, so the outputs stay off until the next reset.
 void stopPwmOutputs(void){
+  aoeWantedLeft = aoeWantedRight = 0;
   LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
   RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
 }
 
 void disableMotors(uint8_t silent){
+  __disable_irq();                   // BDTR is also changed by checkBreak() and by the FOC interrupt
   if (motorR.enable){
-    RIGHT_TIM->BDTR &= ~TIM_BDTR_MOE;
-    RIGHT_TIM->BDTR &= ~TIM_BDTR_AOE;
+    aoeWantedRight = 0;
+    RIGHT_TIM->BDTR &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
   }
-  
   if (motorL.enable){
-    LEFT_TIM->BDTR &= ~TIM_BDTR_MOE;
-    LEFT_TIM->BDTR &= ~TIM_BDTR_AOE;
+    aoeWantedLeft = 0;
+    LEFT_TIM->BDTR  &= ~(TIM_BDTR_MOE | TIM_BDTR_AOE);
   }
+  __enable_irq();
 
   if (silent) return;
 
