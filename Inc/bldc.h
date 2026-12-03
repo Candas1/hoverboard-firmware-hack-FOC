@@ -70,6 +70,7 @@ typedef struct
   uint8_t hallA_ok;
   uint8_t hallB_ok;
   uint8_t hallC_ok;
+  uint8_t ctrlTypSaved;   // Control type before the hall autodetect (test 4 runs in sinusoidal)
   uint8_t enable;
   uint16_t breakCount;    // Number of hardware break events (BKIN low: overcurrent)
   // Execution time in CPU cycles (DWT counter), read by SWD
