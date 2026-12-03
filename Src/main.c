@@ -690,11 +690,12 @@ int main(void) {
 #define GD32F103_JEP106_ID    0x51
 #define GD32F103_JEP106_CONT  7
 static int isGD32F103(void) {
+  if (SCB->CPUID != GD32F103_CPUID) return 0;           // Checked first: the ROM table is read only on an r2p1 core
   uint32_t pid1   = *(volatile uint32_t *)0xE00FFFE4;   // ROM table peripheral ID registers
   uint32_t pid2   = *(volatile uint32_t *)0xE00FFFE8;
   uint32_t pid4   = *(volatile uint32_t *)0xE00FFFD0;
   uint32_t jep106 = ((pid2 & 0x7) << 4) | ((pid1 >> 4) & 0xF);
-  return SCB->CPUID == GD32F103_CPUID && jep106 == GD32F103_JEP106_ID && (pid4 & 0xF) == GD32F103_JEP106_CONT;
+  return jep106 == GD32F103_JEP106_ID && (pid4 & 0xF) == GD32F103_JEP106_CONT;
 }
 
 /** System Clock Configuration
