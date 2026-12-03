@@ -200,41 +200,17 @@ void switchADC(void){
 }
 
 void runFOC(void){
-  
-  // HAL_GPIO_WritePin(LED_PORT, LED_PIN, 1);
-  // HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
-  
-  // ############################### MOTOR CONTROL ###############################
-
-  static boolean_T OverrunFlag = false;
-  /* Check for overrun */
-  if (OverrunFlag) {
-    return;
-  }
-  OverrunFlag = true;
+  // No overrun flag: this interrupt is the only one at priority 0 and cannot interrupt itself
 
   /* Make sure to stop BOTH motors in case of an error */
   enableFin = enable && !rtY_Left.z_errCode && !rtY_Right.z_errCode;
-  
-  if (motorN == 0){
-    if (motorL.enable){
-      runMotor(&motorL);
-    }else{
-      LEFT_TIM->BDTR &= ~TIM_BDTR_MOE; // Turn PWM output off if motor disabled
-    }
+
+  motor_t *motor = (motorN == 0) ? &motorL : &motorR;
+  if (motor->enable) {
+    runMotor(motor);
+  } else {
+    motor->htim->Instance->BDTR &= ~TIM_BDTR_MOE;  // Turn PWM output off if motor disabled
   }
-  if (motorN == 1){
-    if (motorR.enable){
-      runMotor(&motorR);
-    }else{
-      RIGHT_TIM->BDTR &= ~TIM_BDTR_MOE; // Turn PWM output off if motor disabled
-    }
-  }
-  
-  /* Indicate task complete */
-  OverrunFlag = false;
-  
- // ###############################################################################
 }
 
 void runBuzzer(void){
