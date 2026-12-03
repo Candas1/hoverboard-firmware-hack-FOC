@@ -557,6 +557,15 @@ void MX_TIM1_Init(void) {
   __HAL_TIM_ENABLE_IT(&htim_right, TIM_IT_UPDATE);
   HAL_NVIC_SetPriority(TIM1_UP_IRQn, 1, 0);  // Buzzer and regular ADC start: must not preempt the FOC interrupt
   HAL_NVIC_EnableIRQ(TIM1_UP_IRQn);
+
+  // Interleaving: TIM8 half a period (one count up, ARR ticks) apart from TIM1, so that the current measurements of the
+  // two motors (CC4 of each timer) alternate: FOC interrupt at 2 x PWM_FREQ, each motor at PWM_FREQ. Without it both
+  // timers count in phase, each measurement trigger is missed every other period (measured: 8 kHz per motor).
+  // TIM8 is gated by TIM1: stopping TIM1 stops both. Both counters then have the same direction.
+  RIGHT_TIM->CR1 &= ~TIM_CR1_CEN;
+  RIGHT_TIM->CNT = 1;                          // Near the bottom (counting up, or reaching 0 then up)
+  LEFT_TIM->CNT  = htim_left.Init.Period - 1;  // Near the top (reaching ARR then down, or counting down)
+  RIGHT_TIM->CR1 |= TIM_CR1_CEN;
 }
 
 void MX_TIM8_Init(void) {
@@ -586,9 +595,8 @@ void MX_TIM8_Init(void) {
   sTimConfig.SlaveMode    = TIM_SLAVEMODE_GATED;
   HAL_TIM_SlaveConfigSynchronization(&htim_left, &sTimConfig);
 
-  // Start counting >0 to effectively offset timers by the time it takes for one ADC conversion to complete.
-  // This method allows that the Phase currents ADC measurements are properly aligned with LOW-FET ON region for both motors
-  LEFT_TIM->CNT 		     = htim_left.Init.Period;
+  // The half period offset between TIM8 and TIM1 is set at the end of MX_TIM1_Init(): a value written here is lost
+  // when TIM1 starts (measured on GD32F103: both counters in phase)
 
   sConfigOC.OCMode       = TIM_OCMODE_PWM1;
   sConfigOC.OCPolarity   = TIM_OCPOLARITY_HIGH;
