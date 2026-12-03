@@ -328,9 +328,10 @@ void runMotor(motor_t *motor){
   motor->htim->Instance->CCR3  = motor->duty[2];
   motor->htim->Instance->CCR4  = motor->samplingPoint;
 
-  // Bridge off (wheel free) while the motors are disabled or in error, and during the offset measurement (test 0, even
-  // if the motors are already enabled): a turning wheel is not short-circuited. On during the requested tests 1-4.
-  uint8_t outputsOn = (enableFin && motor->test == TEST_DONE) || IN_RANGE(motor->test, 1, 4);
+  // Bridge off (wheel free) while the motors are disabled or in error. On during the offset measurement (test 0, all
+  // phases at 50 %: with the bridge off the phase current amplifiers drift, 2600-3000+ instead of about 2030 on a
+  // GD32F103 at 26 V) and during the requested tests 1-4.
+  uint8_t outputsOn = (enableFin && motor->test == TEST_DONE) || IN_RANGE(motor->test, 0, 4);
   if (outputsOn != ((motor->htim->Instance->CCER & BRIDGE_OUTPUTS) != 0)) {
     setBridgeOutputs(motor->htim->Instance, outputsOn);
   }
@@ -509,8 +510,8 @@ void printCalibration(motor_t *motor){
 }
 
 // Offsets from test 0 compared with the saved ones (in ADC counts, about 48 counts per ampere on the DC current).
-// The bridge is off during the measurement: a turning wheel disturbs it only when its back-EMF exceeds the battery
-// voltage, and then the halls move. A difference without hall movement is a real change (drift, repair): saved.
+// All phases at 50 % during the measurement: a turning wheel is braked (zero voltage vector) and its current disturbs
+// the measurement, but then the halls move. A difference without hall movement is a real change (drift, repair): saved.
 #define OFFSET_DRIFT     10   // Measured offsets further than this from the saved ones (motor still): save them
 static void checkOffsets(motor_t *motor){
   calib_t *c = &motor->calib[0];
@@ -706,10 +707,11 @@ void calibration(motor_t *motor){
       break;
     case 11:
       // Increase pwm until reaching TEST_PWM for each Phase depending on test number
+      // Test 0 (offsets): all phases at 50 %, no voltage across the motor, the low side shunts see no current
       pwm = MAP(motor->calib[motor->test].count,0, WAIT, 0, TEST_PWM);
-      motor->duty[0] = (motor->test == 1) ? pwmTicks(pwm) : 0;
-      motor->duty[1] = (motor->test == 2) ? pwmTicks(pwm) : 0;
-      motor->duty[2] = (motor->test == 3) ? pwmTicks(pwm) : 0;
+      motor->duty[0] = (motor->test == 0) ? midpoint : (motor->test == 1) ? pwmTicks(pwm) : 0;
+      motor->duty[1] = (motor->test == 0) ? midpoint : (motor->test == 2) ? pwmTicks(pwm) : 0;
+      motor->duty[2] = (motor->test == 0) ? midpoint : (motor->test == 3) ? pwmTicks(pwm) : 0;
       if (motor->calib[motor->test].count++ == WAIT - 1) motor->state++;
       break;  
     case 12:
