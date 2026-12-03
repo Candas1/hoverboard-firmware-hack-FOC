@@ -534,6 +534,8 @@ static void checkOffsets(motor_t *motor){
 void calibration(motor_t *motor){
   #define SAMPLES   1000 // Number of samples for each test. Higher can overflow
   #define WAIT      1000 // Number of cycles to wait
+  #define OFFSET_WAIT 8000 // Test 0: 0.5 s at 16 kHz with the bridge on before measuring, the phase current amplifiers
+                           // drift while the bridge is off (until then) and take longer than WAIT to come back
   #define TEST_PWM  80   // PWM value for tests
   #define PHASE_CHECK_THRESHOLD 10 // Value must be higher than this
   #define END_ANGLE 3 * 16 * 360 
@@ -712,7 +714,7 @@ void calibration(motor_t *motor){
       motor->duty[0] = (motor->test == 0) ? midpoint : (motor->test == 1) ? pwmTicks(pwm) : 0;
       motor->duty[1] = (motor->test == 0) ? midpoint : (motor->test == 2) ? pwmTicks(pwm) : 0;
       motor->duty[2] = (motor->test == 0) ? midpoint : (motor->test == 3) ? pwmTicks(pwm) : 0;
-      if (motor->calib[motor->test].count++ == WAIT - 1) motor->state++;
+      if (motor->calib[motor->test].count++ == (motor->test == 0 ? OFFSET_WAIT : WAIT) - 1) motor->state++;
       break;  
     case 12:
       // Initialize variables
